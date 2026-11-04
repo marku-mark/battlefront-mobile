@@ -26,11 +26,11 @@ export default function CategoriesScreen() {
   const { width, fontScale } = useWindowDimensions();
   const layout = getResponsiveLayout(width, fontScale);
   const { isDark, colors } = useTheme();
-  const { categoryId, brandId } = useLocalSearchParams<{ categoryId?: string; brandId?: string }>();
+  const { categoryId, brandId, query } = useLocalSearchParams<{ categoryId?: string; brandId?: string; query?: string }>();
   const [categories, setCategories] = useState<Category[]>([]);
   const [brands, setBrands] = useState<Brand[]>([]);
   const listRef = useRef<FlashListRef<Product>>(null);
-  const [productQuery, setProductQuery] = useState("");
+  const [productQuery, setProductQuery] = useState(query ?? "");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   useEffect(() => { const timer = setTimeout(() => setDebouncedQuery(productQuery), 300); return () => clearTimeout(timer); }, [productQuery]);
   const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>(categoryId ? [categoryId] : []);
@@ -58,7 +58,8 @@ export default function CategoriesScreen() {
   useEffect(() => {
     setSelectedCategoryIds(categoryId ? [categoryId] : []);
     setSelectedBrandId(brandId ?? null);
-  }, [brandId, categoryId]);
+    if (typeof query === "string") setProductQuery(query);
+  }, [brandId, categoryId, query]);
 
   useActiveFocusEffect(useCallback(() => {
     const unsubscribe = catalog.pager.subscribe((value) => setObserved({ catalog, snapshot: value }));

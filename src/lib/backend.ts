@@ -144,6 +144,9 @@ export async function getSulitPicks() { return (await getHomeCatalog()).sulitPic
 export async function getNewArrivals() { return (await getHomeCatalog()).newArrivals; }
 const chat = createChatApi(apiRequest);
 export const getChatbotReply = chat.reply;
+export const getChatbotContext = chat.getContext;
+export const restoreChatbotContext = chat.restoreContext;
+export const clearChatbotContext = chat.reset;
 const branchCache = createReadCache<Store[]>(CACHE_AGE.branches, Date.now, 1);
 export function getBranches(force = false): Promise<Store[]> {
   return branchCache.read("branches", async () => {

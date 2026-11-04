@@ -8,6 +8,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   Text,
   TextInput,
   View,
@@ -19,10 +20,13 @@ import type { ChatMessage } from "@/lib/chatState";
 import { useRouter } from "expo-router";
 
 import { useTheme } from "@/theme/ThemeProvider";
+import { chatQuestions } from "@/lib/chatQuestions";
+import { clearChatbotContext } from "@/lib/api";
+import { resolveChatAction } from "@/lib/chatActions";
 
 export function Chatbot() {
   const { colors, reducedMotion } = useTheme();
-  const { messages, pending: isReplying, error, retryAt, visible, close, draft, setDraft, send, reset } = useChat();
+  const { messages, pending: isReplying, error, retryAt, visible, close, draft, setDraft, send, reset, quickMenu, selectQuickMenu } = useChat();
   const { width, height } = useWindowDimensions();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -48,6 +52,18 @@ export function Chatbot() {
   function clearConversation() { reset(); nearBottom.current = true; setNewMessage(false); }
   function onClose() { close(); }
   function navigate(path: "/orders" | "/store-locator") { close(false); router.push(path); }
+  function runQuickQuestion(question: string) { if (isReplying || cooldown) return; clearChatbotContext(); void send(question); }
+  function openAction(action: NonNullable<ChatMessage["presentation"]>["actions"][number]) {
+    const destination = resolveChatAction(action);
+    if (!destination) return;
+    close(false);
+    if (destination.kind === "product") router.push({ pathname: "/product/[id]", params: { id: destination.id } });
+    else if (destination.kind === "catalog") router.push({ pathname: "/(tabs)/categories", params: destination.query ? { query: destination.query } : {} });
+    else if (destination.kind === "branches") router.push("/store-locator");
+    else if (destination.kind === "orders") router.push("/orders");
+    else if (destination.kind === "builder") router.push("/(tabs)/builder");
+    else if (destination.kind === "login") router.push("/(tabs)/account");
+  }
   return (
     <Modal
       visible={visible}
@@ -113,8 +129,13 @@ export function Chatbot() {
                     item.role === "user" ? "text-primary-foreground" : "text-foreground"
                   }`}
                 >
-                  {item.text}
+                  {item.presentation?.intro ?? item.text}
                 </Text>
+                {item.presentation?.facts.map((fact, index) => <View key={"fact-" + index} className="mt-2"><Text className="text-muted-foreground text-xs">{fact.label}</Text><Text className="text-foreground text-sm font-semibold">{fact.value}</Text></View>)}
+                {item.presentation?.products.map((product) => <Pressable key={product.id} accessibilityRole="button" accessibilityLabel={"View " + product.name} onPress={() => openAction({ kind: "product", id: product.id, label: product.name })} className="mt-2 p-3 rounded-lg bg-secondary border border-border"><Text className="text-foreground text-sm font-semibold">{product.name}</Text><Text className="text-foreground text-sm mt-1">PHP {product.price.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} · {product.stock}</Text>{product.notice ? <Text className="text-muted-foreground text-xs mt-1">{product.notice}</Text> : null}</Pressable>)}
+                {item.presentation?.follow_up ? <Text className="text-muted-foreground text-sm mt-2">{item.presentation.follow_up}</Text> : null}
+                {item.presentation?.choices.map((choice, index) => <Pressable key={"choice-" + index} disabled={isReplying || cooldown > 0} onPress={() => runQuickQuestion(choice.question)} className="min-h-12 mt-2 px-3 justify-center rounded-lg border border-border"><Text className="text-primary-text text-sm">{choice.label}</Text></Pressable>)}
+                {item.presentation?.actions.map((action, index) => <Pressable key={"action-" + index} disabled={isReplying} onPress={() => openAction(action)} className="min-h-12 mt-2 px-3 justify-center rounded-lg border border-primary"><Text className="text-primary-text text-sm">{action.label}</Text></Pressable>)}
                 {item.status === "sending" && <Text className="text-primary-foreground text-xs mt-1">Sending…</Text>}
                 {item.status === "failed" && <Pressable accessibilityRole="button" accessibilityLabel="Retry failed message" disabled={isReplying || cooldown > 0} onPress={() => void send(item.text, item.id)} className="min-h-12 justify-center"><Text className="text-primary-foreground text-sm underline">{cooldown ? `Retry in ${cooldown}s` : "Not sent · Retry"}</Text></Pressable>}
               </View>
@@ -128,19 +149,25 @@ export function Chatbot() {
 
           {newMessage && <Pressable accessibilityRole="button" onPress={scrollToBottom} className="min-h-12 items-center justify-center"><Text className="text-primary-text">New message ↓</Text></Pressable>}
           {!!error && <Text accessibilityLiveRegion="polite" className="px-4 py-2 text-danger text-sm">{error}</Text>}
+          {messages.length === 1 && <View className="py-2 border-t border-border">
+            {quickMenu !== "main" && <Pressable accessibilityRole="button" onPress={() => selectQuickMenu("main")} className="px-4 py-2"><Text className="text-primary-text text-sm">‹ All support topics</Text></Pressable>}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
+              {chatQuestions[quickMenu].map((question) => <Pressable key={question.label} accessibilityRole="button" disabled={isReplying || cooldown > 0} onPress={() => question.menu ? selectQuickMenu(question.menu) : question.question && runQuickQuestion(question.question)} className="min-h-10 px-3 justify-center rounded-full border border-border bg-secondary"><Text className="text-foreground text-xs">{question.label}</Text></Pressable>)}
+            </ScrollView>
+          </View>}
           {messages.length === 1 && <View className="flex-row px-4 border-t border-border">
             <Pressable accessibilityRole="button" onPress={() => navigate("/orders")} className="min-h-12 flex-1 justify-center"><Text className="text-primary-text text-sm">View orders</Text></Pressable>
             <Pressable accessibilityRole="button" onPress={() => navigate("/store-locator")} className="min-h-12 flex-1 justify-center"><Text className="text-primary-text text-sm">Store contact</Text></Pressable>
           </View>}
           <View className="flex-row items-end gap-2 px-4 py-3 border-t border-border">
-            <TextInput
+              <TextInput
               accessibilityLabel="Message to support"
               value={draft}
               onChangeText={setDraft}
               placeholder="Ask about a product or order"
               placeholderTextColor={colors.muted}
               multiline
-              maxLength={500}
+              maxLength={1000}
               className="flex-1 min-h-12 bg-secondary border border-border rounded-lg px-3 py-2.5 text-foreground text-sm"
               style={{ maxHeight: height < 500 ? 56 : 96 }}
               onSubmitEditing={handleSend}

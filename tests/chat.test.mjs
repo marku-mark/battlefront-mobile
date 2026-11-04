@@ -2,8 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createChatState } from "../src/lib/chatState.ts";
 import { createChatApi } from "../src/lib/chatApi.ts";
+import { readChatTranscript, writeChatTranscript } from "../src/lib/chatPersistence.ts";
+import { resolveChatAction } from "../src/lib/chatActions.ts";
 
 const deferred = () => { let resolve; let reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
+const reply = message => ({ message, context_token: null, language: "en" });
 
 test("chat serializes rapid sends and preserves a single transcript", async () => {
   const response = deferred(); let calls = 0;
@@ -11,7 +14,7 @@ test("chat serializes rapid sends and preserves a single transcript", async () =
   const first = store.send("GPU advice");
   assert.equal(await store.send("GPU advice"), false);
   assert.equal(store.snapshot().messages[1].status, "sending");
-  response.resolve("What is your budget?"); await first;
+  response.resolve(reply("What is your budget?")); await first;
   assert.equal(calls, 1);
   assert.equal(store.snapshot().messages.length, 3);
   assert.equal(store.snapshot().messages[1].status, "sent");
@@ -19,7 +22,7 @@ test("chat serializes rapid sends and preserves a single transcript", async () =
 
 test("retry keeps the failed message in place and honors server cooldown", async () => {
   let time = 0; let calls = 0;
-  const store = createChatState(async () => { if (++calls === 1) throw { status: 429, retryAfter: 5, message: "Too many requests" }; return "Ready"; }, () => {}, () => time);
+  const store = createChatState(async () => { if (++calls === 1) throw { status: 429, retryAfter: 5, message: "Too many requests" }; return reply("Ready"); }, () => {}, () => time);
   await store.send("Delivery?");
   const id = store.snapshot().messages[1].id;
   assert.equal(await store.send("Delivery?", id), false);
@@ -34,7 +37,7 @@ test("reset or account change discards late successes and failures", async () =>
     const response = deferred(); let resets = 0;
     const store = createChatState(() => response.promise, () => { resets++; });
     const pending = store.send("Private order"); store.reset();
-    if (fails) response.reject(new Error("Offline")); else response.resolve("Private answer");
+    if (fails) response.reject(new Error("Offline")); else response.resolve(reply("Private answer"));
     await pending;
     assert.equal(resets, 1); assert.equal(store.snapshot().messages.length, 1);
     assert.equal(store.snapshot().pending, false); assert.equal(store.snapshot().error, "");
@@ -42,7 +45,7 @@ test("reset or account change discards late successes and failures", async () =>
 });
 
 test("malformed replies and network failures remain retryable", async () => {
-  for (const result of ["", null, undefined]) {
+  for (const result of ["", null, undefined, { message: "  " }]) {
     const store = createChatState(async () => result, () => {});
     await store.send("Hello");
     assert.equal(store.snapshot().messages[1].status, "failed");
@@ -54,8 +57,8 @@ test("malformed replies and network failures remain retryable", async () => {
 
 test("chat API carries only successful context and validates responses", async () => {
   const bodies = []; let calls = 0;
-  const api = createChatApi(async (_, options) => { bodies.push(JSON.parse(options.body)); calls++; if (calls === 2) return { data: { message: "", context_token: "bad" } }; return { data: { message: "Answer", context_token: "valid" } }; });
-  await api.reply("one"); await assert.rejects(api.reply("two")); await api.reply("three");
+  const api = createChatApi(async (_, options) => { bodies.push(JSON.parse(options.body)); calls++; if (calls === 2) return { data: { message: "", context_token: "bad" } }; return { data: { message: "Answer", context_token: "valid", language: "tl", presentation: { intro: "Intro", facts: [{ label: "Price", value: "PHP 2" }], products: [], actions: [], choices: [], follow_up: "Next?", query: "gpu" } } }; });
+  const first = await api.reply("one"); assert.equal(first.message, "Answer"); assert.equal(first.language, "tl"); assert.equal(first.presentation?.facts[0].value, "PHP 2"); await assert.rejects(api.reply("two")); await api.reply("three");
   assert.deepEqual(bodies.map(row => row.context_token), [null, "valid", "valid"]);
   api.reset(); await api.reply("new"); assert.equal(bodies.at(-1).context_token, null);
 });
@@ -65,4 +68,28 @@ test("late transport response cannot restore cleared context", async () => {
   const api = createChatApi(async (_, options) => { bodies.push(JSON.parse(options.body)); return bodies.length === 1 ? response.promise : { data: { message: "new", context_token: null } }; });
   const pending = api.reply("old"); api.reset(); response.resolve({ data: { message: "old", context_token: "old-token" } }); await pending;
   await api.reply("new"); assert.equal(bodies[1].context_token, null);
+});
+
+test("chat transcript is identity scoped, expires, preserves structured replies, and filters private input", () => {
+  const expiry = Date.now() + 15 * 60 * 1000;
+  const raw = writeChatTranscript("customer:12", [
+    { id: "1", role: "user", text: "My email is person@example.com", status: "sent" },
+    { id: "2", role: "assistant", text: "Here is the GPU", source: "fallback", language: "en", presentation: { intro: "Here is the GPU", products: [{ id: 4, name: "GPU", price: 25, stock: "In stock" }], actions: [], choices: [], facts: [], follow_up: "Want another?", query: "GPU" } },
+    { id: "3", role: "user", text: "Interrupted question", status: "sending" },
+  ], "password: abc123", "opaque-token", expiry);
+  const restored = readChatTranscript(raw, "customer:12");
+  assert.equal(restored.messages[0].text, "Question omitted from saved history for privacy.");
+  assert.equal(restored.messages[1].presentation.products[0].name, "GPU");
+  assert.equal(restored.messages[2].status, "failed");
+  assert.equal(restored.draft, "");
+  assert.equal(restored.contextToken, "opaque-token");
+  assert.equal(readChatTranscript(raw, "customer:13"), null);
+  assert.equal(readChatTranscript(raw, "customer:12", expiry), null);
+});
+
+test("chat action destinations cover customer routes and reject malformed product links", () => {
+  assert.deepEqual(resolveChatAction({ kind: "product", id: 8, label: "GPU" }), { kind: "product", id: "8" });
+  assert.deepEqual(resolveChatAction({ kind: "catalog", label: "Browse", query: "graphics card" }), { kind: "catalog", query: "graphics card" });
+  for (const kind of ["branches", "orders", "builder", "login"]) assert.deepEqual(resolveChatAction({ kind, label: kind }), { kind });
+  assert.equal(resolveChatAction({ kind: "product", label: "Missing id" }), null);
 });
