@@ -1,8 +1,8 @@
 import { useActiveFocusEffect, useScreenActive } from "@/hooks/useActiveScreen";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { FlashList } from "@shopify/flash-list";
-import { useRouter } from "expo-router";
+import { useNavigation, useRouter } from "expo-router";
 import { Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { getBrands, getCategories, getCatalogPreview, getCatalogSnapshot, getBehavioralRecommendations, getSessionRevision, invalidateCatalog, loadNextCatalogPage, recordRecommendationInteraction, subscribeCatalog, homeCatalogFromProducts } from "@/lib/api";
 import type { Brand, Category, Product } from "@/lib/data";
@@ -26,6 +26,7 @@ type HomeRow = { id: string; kind: "products"; products: Product[] } | { id: str
 
 export default function HomeScreen() {
   const router = useRouter();
+  const navigation = useNavigation();
   const isScreenActive = useScreenActive();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const returnToSearch = useRef(false);
@@ -40,12 +41,26 @@ export default function HomeScreen() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [metadataError, setMetadataError] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
+  const lastHomeTabPress = useRef(0);
   const { itemCount, items: cartItems, subtotal } = useCart();
   const { products: recentlyViewedProducts, refresh: refreshRecentlyViewed } = useRecentlyViewedProducts();
   const { width, fontScale } = useWindowDimensions();
   const layout = getResponsiveLayout(width, fontScale);
   const cardWidth = getGridCardWidth(width, layout.productColumns);
   const featured = useMemo(() => homeCatalogFromProducts(catalog.rows.slice(0, 12)), [catalog.rows]);
+
+  useEffect(() => navigation.addListener("tabPress", () => {
+    const now = Date.now();
+    if (now - lastHomeTabPress.current <= 400) {
+      lastHomeTabPress.current = 0;
+      if (isRefreshing) return;
+      setIsRefreshing(true);
+      invalidateCatalog(true);
+      setRetryCount((count) => count + 1);
+    } else {
+      lastHomeTabPress.current = now;
+    }
+  }), [isRefreshing, navigation]);
 
   useActiveFocusEffect(useCallback(() => {
     let active = true;
@@ -78,6 +93,12 @@ export default function HomeScreen() {
     void recordRecommendationInteraction({ productId: product.id, eventType: "click", placement: "home", position, reasonCode: recommendation?.reasons[0]?.code, sessionRevision: recommendationOwnerRevision.current }).catch(() => undefined);
     openProduct(product);
   }, [openProduct, recommendations]);
+  const browseSections = <View>
+    <Categories categories={categories} onBrowseAll={() => router.navigate("/categories")} onSelect={(category) => router.push({ pathname: "/categories", params: { categoryId: category.id } })} />
+    {cartItems.length > 0 && <ContinueCartBanner itemCount={itemCount} subtotal={subtotal} onPress={() => router.navigate("/cart")} />}
+    {featured.flashDeals.length ? <FlashDeals products={featured.flashDeals.slice(0, 6)} onSelectProduct={openProduct} /> : null}
+    {recommendations.length > 0 && <SulitPicks products={recommendations.map((row) => row.product)} title="Recommended for you" onSelectRecommendedProduct={openRecommendedProduct} />}
+  </View>;
   const loadMore = useCallback(() => {
     if (!isScreenActive()) return;
     const current = getCatalogSnapshot();
@@ -120,11 +141,8 @@ export default function HomeScreen() {
       contentContainerStyle={{ paddingBottom: 88, width: "100%", maxWidth: MAX_CONTENT_WIDTH, alignSelf: "center" }}
       ListHeaderComponent={<View>
         {(catalog.error || metadataError) && <View className="mx-4 mt-4 border border-border bg-card p-4"><Text accessibilityLiveRegion="polite" className="text-danger text-sm">{catalog.error?.message ?? "Some browsing options could not be refreshed."}</Text><Pressable accessibilityRole="button" onPress={retry} className="min-h-12 justify-center"><Text className="text-primary-text font-semibold">Try again</Text></Pressable></View>}
-        <Categories categories={categories} onBrowseAll={() => router.navigate("/categories")} onSelect={(category) => router.push({ pathname: "/categories", params: { categoryId: category.id } })} />
-        {cartItems.length > 0 && <ContinueCartBanner itemCount={itemCount} subtotal={subtotal} onPress={() => router.navigate("/cart")} />}
-        {featured.flashDeals.length ? <FlashDeals products={featured.flashDeals.slice(0, 6)} onSelectProduct={openProduct} /> : null}
-        {recommendations.length > 0 && <SulitPicks products={recommendations.map((row) => row.product)} title="Recommended for you" onSelectRecommendedProduct={openRecommendedProduct} />}
-        <View className="px-4 mt-6 mb-3"><Text accessibilityRole="header" className="text-foreground text-lg font-bold">Browse products</Text></View>
+        {browseSections}
+        <View className="px-4 mt-4 mb-3"><Text accessibilityRole="header" className="text-foreground text-lg font-bold">Available products</Text></View>
       </View>}
       ListEmptyComponent={catalog.loading ? <View><LoadingCategories /><LoadingProductRail /></View> : !catalog.error ? <View className="px-6 py-12"><Text className="text-foreground text-base">No products available</Text><Text className="text-muted-foreground mt-2">Pull down to refresh the catalog.</Text></View> : null}
       ListFooterComponent={catalog.loading && catalog.rows.length ? <LoadingMoreFooter /> : catalog.error && catalog.rows.length ? <Pressable accessibilityRole="button" onPress={retry} className="p-4"><Text className="text-primary-text text-center">Retry loading products</Text></Pressable> : null}

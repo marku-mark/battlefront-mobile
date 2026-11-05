@@ -2,12 +2,13 @@ export type ChatQuestion = { label: string; question?: string; menu?: "returns" 
 
 export const chatQuestions: Record<"main" | "returns" | "builder", ChatQuestion[]> = {
   main: [
+    { label: "Check deals", question: "What deals and Sulit Picks are available?" },
+    { label: "Find a branch", question: "Where are your store branches?" },
+    { label: "Track my order", question: "How can I track my order?" },
     { label: "Payment options", question: "What payment methods can I use?" },
     { label: "Delivery fees & estimates", question: "How are delivery fees and delivery times estimated?" },
     { label: "My order status", question: "How can I check my order status?" },
     { label: "Cancel an order", question: "How do I cancel my order?" },
-    { label: "Returns & refunds", menu: "returns" },
-    { label: "PC Builder help", menu: "builder" },
   ],
   returns: [
     { label: "Request a return", question: "How do I request a return?" },

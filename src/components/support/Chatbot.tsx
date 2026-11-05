@@ -1,4 +1,4 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
+﻿import Ionicons from "@expo/vector-icons/Ionicons";
 import { useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
@@ -85,7 +85,7 @@ export function Chatbot() {
               </View>
               <View className="flex-1">
                 <Text className="text-foreground text-base font-semibold">Support</Text>
-                <Text className="text-muted-foreground text-xs">Automated shopping support</Text>
+                <Text className="text-muted-foreground text-xs">Shopping and order help</Text>
               </View>
             </View>
             <Pressable
@@ -114,11 +114,12 @@ export function Chatbot() {
             onLayout={() => { if (nearBottom.current) listRef.current?.scrollToEnd({ animated: false }); }}
             keyExtractor={(item) => item.id}
             className="flex-1"
-            contentContainerStyle={{ padding: 16, gap: 10 }}
+            // Match the web widget's 16px message inset and 12px message rhythm.
+            contentContainerStyle={{ padding: 16, gap: 12 }}
             keyboardShouldPersistTaps="handled"
             renderItem={({ item }) => (
               <View
-                className={`max-w-[82%] rounded-lg px-3 py-2.5 ${
+                className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 ${
                   item.role === "user"
                     ? "self-end bg-primary"
                     : "self-start bg-card border border-border"
@@ -132,32 +133,32 @@ export function Chatbot() {
                   {item.presentation?.intro ?? item.text}
                 </Text>
                 {item.presentation?.facts.map((fact, index) => <View key={"fact-" + index} className="mt-2"><Text className="text-muted-foreground text-xs">{fact.label}</Text><Text className="text-foreground text-sm font-semibold">{fact.value}</Text></View>)}
-                {item.presentation?.products.map((product) => <Pressable key={product.id} accessibilityRole="button" accessibilityLabel={"View " + product.name} onPress={() => openAction({ kind: "product", id: product.id, label: product.name })} className="mt-2 p-3 rounded-lg bg-secondary border border-border"><Text className="text-foreground text-sm font-semibold">{product.name}</Text><Text className="text-foreground text-sm mt-1">PHP {product.price.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} · {product.stock}</Text>{product.notice ? <Text className="text-muted-foreground text-xs mt-1">{product.notice}</Text> : null}</Pressable>)}
+                {item.presentation?.products.map((product) => <View key={product.id} className="mt-2 p-3 rounded-lg bg-secondary border border-border"><Text className="text-foreground text-sm font-semibold">{product.name}</Text><Pressable accessibilityRole="link" accessibilityLabel={"Open " + product.name} onPress={() => openAction({ kind: "product", id: product.id, label: product.name })} className="mt-1 min-h-10 justify-center"><Text className="text-primary-text text-sm underline">View product</Text></Pressable><Text className="text-foreground text-sm mt-1">Price: PHP {product.price.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</Text><Text className="text-foreground text-sm mt-1">Stock: {product.stock}</Text>{product.notice ? <Text className="text-muted-foreground text-xs mt-1">{product.notice}</Text> : null}</View>)}
                 {item.presentation?.follow_up ? <Text className="text-muted-foreground text-sm mt-2">{item.presentation.follow_up}</Text> : null}
                 {item.presentation?.choices.map((choice, index) => <Pressable key={"choice-" + index} disabled={isReplying || cooldown > 0} onPress={() => runQuickQuestion(choice.question)} className="min-h-12 mt-2 px-3 justify-center rounded-lg border border-border"><Text className="text-primary-text text-sm">{choice.label}</Text></Pressable>)}
                 {item.presentation?.actions.map((action, index) => <Pressable key={"action-" + index} disabled={isReplying} onPress={() => openAction(action)} className="min-h-12 mt-2 px-3 justify-center rounded-lg border border-primary"><Text className="text-primary-text text-sm">{action.label}</Text></Pressable>)}
-                {item.status === "sending" && <Text className="text-primary-foreground text-xs mt-1">Sending…</Text>}
-                {item.status === "failed" && <Pressable accessibilityRole="button" accessibilityLabel="Retry failed message" disabled={isReplying || cooldown > 0} onPress={() => void send(item.text, item.id)} className="min-h-12 justify-center"><Text className="text-primary-foreground text-sm underline">{cooldown ? `Retry in ${cooldown}s` : "Not sent · Retry"}</Text></Pressable>}
+                {item.status === "sending" && <Text className="text-primary-foreground/80 text-xs mt-1">Sending…</Text>}
+                {item.status === "failed" && <Pressable accessibilityRole="button" accessibilityLabel="Retry failed message" disabled={isReplying || cooldown > 0} onPress={() => void send(item.text, item.id)} className="min-h-12 justify-center"><Text className="text-primary-foreground text-sm underline">{cooldown ? `Retry in ${cooldown}s` : "Message not sent. Tap to retry."}</Text></Pressable>}
               </View>
             )}
-            ListFooterComponent={
-              isReplying ? (
-                <Text className="text-muted-foreground text-xs">Typing...</Text>
-              ) : null
-            }
+            ListFooterComponent={isReplying ? (
+              <View className="self-start max-w-[82%] rounded-2xl border border-border bg-secondary px-3.5 py-2.5">
+                <Text className="text-muted-foreground text-xs">Support is replying…</Text>
+              </View>
+            ) : null}
           />
 
-          {newMessage && <Pressable accessibilityRole="button" onPress={scrollToBottom} className="min-h-12 items-center justify-center"><Text className="text-primary-text">New message ↓</Text></Pressable>}
+          {newMessage && <Pressable accessibilityRole="button" onPress={scrollToBottom} className="min-h-12 items-center justify-center"><Text className="text-primary-text">Jump to latest ↓</Text></Pressable>}
           {!!error && <Text accessibilityLiveRegion="polite" className="px-4 py-2 text-danger text-sm">{error}</Text>}
           {messages.length === 1 && <View className="py-2 border-t border-border">
             {quickMenu !== "main" && <Pressable accessibilityRole="button" onPress={() => selectQuickMenu("main")} className="px-4 py-2"><Text className="text-primary-text text-sm">‹ All support topics</Text></Pressable>}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 12, gap: 6 }}>
               {chatQuestions[quickMenu].map((question) => <Pressable key={question.label} accessibilityRole="button" disabled={isReplying || cooldown > 0} onPress={() => question.menu ? selectQuickMenu(question.menu) : question.question && runQuickQuestion(question.question)} className="min-h-10 px-3 justify-center rounded-full border border-border bg-secondary"><Text className="text-foreground text-xs">{question.label}</Text></Pressable>)}
             </ScrollView>
           </View>}
           {messages.length === 1 && <View className="flex-row px-4 border-t border-border">
             <Pressable accessibilityRole="button" onPress={() => navigate("/orders")} className="min-h-12 flex-1 justify-center"><Text className="text-primary-text text-sm">View orders</Text></Pressable>
-            <Pressable accessibilityRole="button" onPress={() => navigate("/store-locator")} className="min-h-12 flex-1 justify-center"><Text className="text-primary-text text-sm">Store contact</Text></Pressable>
+            <Pressable accessibilityRole="button" onPress={() => navigate("/store-locator")} className="min-h-12 flex-1 justify-center"><Text className="text-primary-text text-sm">Contact a store</Text></Pressable>
           </View>}
           <View className="flex-row items-end gap-2 px-4 py-3 border-t border-border">
               <TextInput
