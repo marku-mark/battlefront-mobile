@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createChatState } from "../src/lib/chatState.ts";
-import { createChatApi } from "../src/lib/chatApi.ts";
+import { chatMessagesForDisplay, createChatState } from "../src/lib/chatState.ts";
+import { activeChatChoiceToken, createChatApi } from "../src/lib/chatApi.ts";
 import { readChatTranscript, writeChatTranscript } from "../src/lib/chatPersistence.ts";
 import { resolveChatAction } from "../src/lib/chatActions.ts";
 
@@ -51,8 +51,58 @@ test("malformed replies and network failures remain retryable", async () => {
     assert.equal(store.snapshot().messages[1].status, "failed");
     assert.match(store.snapshot().error, /unexpected/);
   }
-  const store = createChatState(async () => { throw new Error("The server took too long to respond."); }, () => {});
+  const store = createChatState(async () => { throw new Error("The server took too long to respond. Please try again."); }, () => {});
   await store.send("Hello"); assert.match(store.snapshot().error, /too long/);
+});
+
+test("request failures are safe transient assistant messages", async () => {
+  const store = createChatState(async () => { throw { status: 500, message: "internal server detail" }; }, () => {});
+  await store.send("Do you have this?");
+  const { messages, error } = store.snapshot();
+  assert.deepEqual(chatMessagesForDisplay(messages, error).at(-1), { id: "request-notice", role: "assistant", text: "Unable to send your question. Please try again.", source: "fallback" });
+  assert.equal(messages.at(-1).status, "failed");
+  assert.equal(chatMessagesForDisplay(messages, ""), messages);
+});
+
+test("multipart replies preserve section headings and unavailable prices", async () => {
+  const api = createChatApi(async () => ({ data: {
+    message: "Monitors: Price unavailable", context_token: null,
+    presentation: { intro: "", sections: [{ heading: "Monitors", intro: "Available models", products: [
+      { id: 1, name: "Monitor", price: null, unavailable_price: "Price unavailable", stock: "In stock" },
+    ] }] },
+  } }));
+  const result = await api.reply("Monitors");
+  assert.equal(result.presentation.sections[0].heading, "Monitors");
+  assert.equal(result.presentation.sections[0].products[0].price, null);
+});
+
+test("section choices carry the original token without clearing the active topic", async () => {
+  const bodies = [];
+  const api = createChatApi(async (_, options) => {
+    bodies.push(JSON.parse(options.body));
+    if (bodies.length === 2) throw { status: 422, errors: { choice_token: ["Expired"] } };
+    return { data: {
+      message: "Answer", context_token: bodies.length === 1 ? "active-topic" : "selected-topic",
+      presentation: { intro: "", sections: [{ heading: "Monitors", intro: "No results", choice_context: "section-token", choice_expires_at: 20,
+        choices: [{ label: "Any price", question: "Any price" }],
+        products: [{ id: 4, name: "Monitor", stock: "Out of stock", link_available: false }],
+      }] },
+    } };
+  });
+  const store = createChatState(api.reply, api.reset, () => 0);
+  await store.send("Monitors");
+  const section = store.snapshot().messages.at(-1).presentation.sections[0];
+  assert.equal(section.products[0].link_available, false);
+  assert.equal(activeChatChoiceToken(section, 19999), "section-token");
+  assert.equal(activeChatChoiceToken(section, 20000), undefined);
+
+  assert.equal(await store.send("Any price", undefined, activeChatChoiceToken(section, 0)), false);
+  assert.equal(api.getContext(), "active-topic");
+  assert.equal(store.snapshot().messages.length, 3);
+  assert.match(store.snapshot().error, /follow-up is no longer available/);
+  assert.equal(await store.send("Any price", undefined, activeChatChoiceToken(section, 0)), true);
+  assert.equal(api.getContext(), "selected-topic");
+  assert.deepEqual(bodies[2], { message: "Any price", context_token: "active-topic", choice_token: "section-token" });
 });
 
 test("chat API carries only successful context and validates responses", async () => {

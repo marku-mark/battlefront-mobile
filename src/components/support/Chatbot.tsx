@@ -1,5 +1,5 @@
-﻿import Ionicons from "@expo/vector-icons/Ionicons";
-import { useEffect, useRef, useState } from "react";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   Alert,
@@ -16,17 +16,19 @@ import {
 } from "react-native";
 import { useSafeAreaInsets, SafeAreaView } from "react-native-safe-area-context";
 import { useChat } from "@/hooks/useChat";
-import type { ChatMessage } from "@/lib/chatState";
+import { chatMessagesForDisplay, type ChatMessage } from "@/lib/chatState";
 import { useRouter } from "expo-router";
 
 import { useTheme } from "@/theme/ThemeProvider";
 import { chatQuestions } from "@/lib/chatQuestions";
 import { clearChatbotContext } from "@/lib/api";
 import { resolveChatAction } from "@/lib/chatActions";
+import { activeChatChoiceToken } from "@/lib/chatApi";
 
 export function Chatbot() {
   const { colors, reducedMotion } = useTheme();
-  const { messages, pending: isReplying, error, retryAt, visible, close, draft, setDraft, send, reset, quickMenu, selectQuickMenu } = useChat();
+  const { messages, pending: isReplying, error, retryAt, visible, close, draft, setDraft, send, sendChoice, reset, quickMenu, selectQuickMenu } = useChat();
+  const visibleMessages = useMemo(() => chatMessagesForDisplay(messages, error), [messages, error]);
   const { width, height } = useWindowDimensions();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -46,7 +48,19 @@ export function Chatbot() {
   const cooldown = Math.max(0, Math.ceil((retryAt - clock) / 1000));
   useEffect(() => { if (messages.length === 1) { nearBottom.current = true; setNewMessage(false); } }, [messages.length]);
   useEffect(() => { if (retryAt <= Date.now()) return; setClock(Date.now()); const timer = setInterval(() => { setClock(Date.now()); if (Date.now() >= retryAt) clearInterval(timer); }, 1000); return () => clearInterval(timer); }, [retryAt]);
-  useEffect(() => { if (visible && !isReplying && messages.length > 1) AccessibilityInfo.announceForAccessibility(messages[messages.length - 1].text); }, [messages, visible, isReplying]);
+  useEffect(() => { if (visible && !isReplying && visibleMessages.length > 1) AccessibilityInfo.announceForAccessibility(visibleMessages[visibleMessages.length - 1].text); }, [visibleMessages, visible, isReplying]);
+  useEffect(() => {
+    if (!visible) return;
+    const now = Date.now();
+    const expiries = messages.flatMap(({ presentation }) => presentation
+      ? [presentation, ...(presentation.sections ?? [])]
+        .filter((section) => activeChatChoiceToken(section, now))
+        .map((section) => section.choice_expires_at! * 1000)
+      : []);
+    if (!expiries.length) return;
+    const timer = setTimeout(() => setClock(Date.now()), Math.min(...expiries) - now);
+    return () => clearTimeout(timer);
+  }, [messages, visible, clock]);
   function scrollToBottom() { nearBottom.current = true; setNewMessage(false); listRef.current?.scrollToEnd({ animated: !reducedMotion }); }
   function handleSend() { if (draft.trim() && !isReplying && !cooldown) { const text = draft; setDraft(""); nearBottom.current = true; void send(text); } }
   function clearConversation() { reset(); nearBottom.current = true; setNewMessage(false); }
@@ -108,7 +122,7 @@ export function Chatbot() {
 
           <FlatList
             ref={listRef}
-            data={messages}
+            data={visibleMessages}
             onScroll={({ nativeEvent: e }) => { nearBottom.current = e.contentSize.height - e.contentOffset.y - e.layoutMeasurement.height < 80; if (nearBottom.current) setNewMessage(false); }}
             onContentSizeChange={() => { if (nearBottom.current) listRef.current?.scrollToEnd({ animated: !reducedMotion }); else setNewMessage(true); }}
             onLayout={() => { if (nearBottom.current) listRef.current?.scrollToEnd({ animated: false }); }}
@@ -125,18 +139,87 @@ export function Chatbot() {
                     : "self-start bg-card border border-border"
                 }`}
               >
-                <Text
-                  className={`text-sm leading-5 ${
-                    item.role === "user" ? "text-primary-foreground" : "text-foreground"
-                  }`}
-                >
-                  {item.presentation?.intro ?? item.text}
-                </Text>
-                {item.presentation?.facts.map((fact, index) => <View key={"fact-" + index} className="mt-2"><Text className="text-muted-foreground text-xs">{fact.label}</Text><Text className="text-foreground text-sm font-semibold">{fact.value}</Text></View>)}
-                {item.presentation?.products.map((product) => <View key={product.id} className="mt-2 p-3 rounded-lg bg-secondary border border-border"><Text className="text-foreground text-sm font-semibold">{product.name}</Text><Pressable accessibilityRole="link" accessibilityLabel={"Open " + product.name} onPress={() => openAction({ kind: "product", id: product.id, label: product.name })} className="mt-1 min-h-10 justify-center"><Text className="text-primary-text text-sm underline">View product</Text></Pressable><Text className="text-foreground text-sm mt-1">Price: PHP {product.price.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</Text><Text className="text-foreground text-sm mt-1">Stock: {product.stock}</Text>{product.notice ? <Text className="text-muted-foreground text-xs mt-1">{product.notice}</Text> : null}</View>)}
-                {item.presentation?.follow_up ? <Text className="text-muted-foreground text-sm mt-2">{item.presentation.follow_up}</Text> : null}
-                {item.presentation?.choices.map((choice, index) => <Pressable key={"choice-" + index} disabled={isReplying || cooldown > 0} onPress={() => runQuickQuestion(choice.question)} className="min-h-12 mt-2 px-3 justify-center rounded-lg border border-border"><Text className="text-primary-text text-sm">{choice.label}</Text></Pressable>)}
-                {item.presentation?.actions.map((action, index) => <Pressable key={"action-" + index} disabled={isReplying} onPress={() => openAction(action)} className="min-h-12 mt-2 px-3 justify-center rounded-lg border border-primary"><Text className="text-primary-text text-sm">{action.label}</Text></Pressable>)}
+                {(item.presentation ? [...(item.presentation.sections ?? []), item.presentation] : [undefined]).map((section, sectionIndex) => (
+                  <View key={sectionIndex}>
+                    {section?.heading ? <Text className="mt-2 text-sm font-semibold text-foreground">{section.heading}</Text> : null}
+                    {(section?.intro ?? item.text) ? (
+                      <Text className={`text-sm leading-5 ${item.role === "user" ? "text-primary-foreground" : "text-foreground"}`}>
+                        {section?.intro ?? item.text}
+                      </Text>
+                    ) : null}
+                    {section?.facts.map((fact, index) => (
+                      <View key={index} className="mt-2">
+                        <Text className="text-muted-foreground text-xs">{fact.label}</Text>
+                        <Text className="text-foreground text-sm font-semibold">{fact.value}</Text>
+                      </View>
+                    ))}
+                    {section?.products.map((product) => (
+                      <View key={product.id} className="mt-2 p-3 rounded-lg bg-secondary border border-border">
+                        <Text className="text-foreground text-sm font-semibold">
+                          {product.labels?.name ?? "Product name"}: {product.name}
+                        </Text>
+                        <Text className="text-foreground text-sm mt-1">
+                          {product.labels?.price ?? "Price"}: {product.price === null
+                            ? product.unavailable_price ?? "Price unavailable"
+                            : "PHP " + product.price.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </Text>
+                        <Text className="text-foreground text-sm mt-1">
+                          {product.labels?.stock ?? "Availability"}: {product.stock}
+                        </Text>
+                        {product.link_available === false ? (
+                          <Text className="text-muted-foreground text-sm mt-1">{product.labels?.view ?? "Product page unavailable"}</Text>
+                        ) : (
+                          <Pressable
+                            accessibilityRole="link"
+                            accessibilityLabel={"Open " + product.name}
+                            onPress={() => openAction({ kind: "product", id: product.id, label: product.name })}
+                            className="mt-1 min-h-10 justify-center"
+                          >
+                            <Text className="text-primary-text text-sm underline">{product.labels?.view ?? "View Product"}</Text>
+                          </Pressable>
+                        )}
+                        {product.notice ? <Text className="text-muted-foreground text-xs mt-1">{product.notice}</Text> : null}
+                      </View>
+                    ))}
+                    {section?.follow_up ? <Text className="text-muted-foreground text-sm mt-2">{section.follow_up}</Text> : null}
+                    {section?.choices.map((choice, index) => (
+                      <Pressable
+                        key={"choice-" + index}
+                        disabled={isReplying || cooldown > 0 || !activeChatChoiceToken(section)}
+                        onPress={() => {
+                          const token = activeChatChoiceToken(section);
+                          if (token && !isReplying && !cooldown) void sendChoice(choice.question, token);
+                        }}
+                        className="min-h-12 mt-2 px-3 justify-center rounded-lg border border-border"
+                      >
+                        <Text className="text-primary-text text-sm">{choice.label}</Text>
+                      </Pressable>
+                    ))}
+                    {section?.query ? (
+                      <Pressable
+                        accessibilityRole="link"
+                        disabled={isReplying}
+                        onPress={() => openAction({ kind: "catalog", query: section.query, label: section.browse_label ?? "Browse matching products" })}
+                        className="min-h-12 mt-2 px-3 justify-center rounded-lg border border-primary"
+                      >
+                        <Text className="text-primary-text text-sm">{section.browse_label || "Browse matching products"}</Text>
+                      </Pressable>
+                    ) : null}
+                    {section?.actions
+                      .filter((action) => !(action.kind === "product" && section.products.some((product) => product.id === action.id))
+                        && !(action.kind === "catalog" && section.query && action.query === section.query))
+                      .map((action, index) => (
+                        <Pressable
+                          key={"action-" + index}
+                          disabled={isReplying}
+                          onPress={() => openAction(action)}
+                          className="min-h-12 mt-2 px-3 justify-center rounded-lg border border-primary"
+                        >
+                          <Text className="text-primary-text text-sm">{action.label}</Text>
+                        </Pressable>
+                      ))}
+                  </View>
+                ))}
                 {item.status === "sending" && <Text className="text-primary-foreground/80 text-xs mt-1">Sending…</Text>}
                 {item.status === "failed" && <Pressable accessibilityRole="button" accessibilityLabel="Retry failed message" disabled={isReplying || cooldown > 0} onPress={() => void send(item.text, item.id)} className="min-h-12 justify-center"><Text className="text-primary-foreground text-sm underline">{cooldown ? `Retry in ${cooldown}s` : "Message not sent. Tap to retry."}</Text></Pressable>}
               </View>
@@ -149,7 +232,7 @@ export function Chatbot() {
           />
 
           {newMessage && <Pressable accessibilityRole="button" onPress={scrollToBottom} className="min-h-12 items-center justify-center"><Text className="text-primary-text">Jump to latest ↓</Text></Pressable>}
-          {!!error && <Text accessibilityLiveRegion="polite" className="px-4 py-2 text-danger text-sm">{error}</Text>}
+          {error && visibleMessages === messages && <Text accessibilityLiveRegion="polite" className="px-4 py-2 text-danger text-sm">{error}</Text>}
           {messages.length === 1 && <View className="py-2 border-t border-border">
             {quickMenu !== "main" && <Pressable accessibilityRole="button" onPress={() => selectQuickMenu("main")} className="px-4 py-2"><Text className="text-primary-text text-sm">‹ All support topics</Text></Pressable>}
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 12, gap: 6 }}>

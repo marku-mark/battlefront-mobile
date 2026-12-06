@@ -100,6 +100,9 @@ function useChatValue() {
       if (restoreFocus && opener.current) focusTimer.current = setTimeout(() => { if (opener.current) AccessibilityInfo.setAccessibilityFocus(opener.current); }, 400);
     },
     send: (text: string, retryId?: string) => { setExpiresAt(Date.now() + transcriptLifetime); return store.send(text, retryId); },
+    sendChoice: async (text: string, choiceToken: string) => {
+      if (await store.send(text, undefined, choiceToken)) setExpiresAt(Date.now() + transcriptLifetime);
+    },
     setDraft: (text: string) => { if (text && !expiresAt) setExpiresAt(Date.now() + transcriptLifetime); setDraft(text); },
     reset: () => { store.reset(); setDraft(""); setQuickMenu("main"); setExpiresAt(0); if (identity) void AsyncStorage.removeItem(transcriptKey(identity)).catch(() => undefined); },
   };
