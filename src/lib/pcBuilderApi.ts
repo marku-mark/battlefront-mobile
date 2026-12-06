@@ -1,6 +1,10 @@
 export type BuildComponent = { key: string; product_id: number; quantity: number; configuration: Record<string, string>; component_type?: string };
 export type BuilderProduct = { id: number; component_type: string; name: string; brand: string | null; image_url: string | null; price: string; stock_quantity: number | null; specifications: Record<string, unknown>; specifications_reviewed: boolean; is_wishlisted: boolean };
-export type BuildValidation = { ruleset_version: number; status: string; complete: boolean; required_components: string[]; estimated_power_w: number | null; findings: { rule: string; status: string; component_keys: string[]; message: string }[] };
+export type BuildValidation = { ruleset_version: number; status: string; complete: boolean; required_components: string[]; estimated_power_w: number | null; can_purchase: boolean; purchase_blockers: string[]; findings: { rule: string; status: string; component_keys: string[]; message: string }[] };
+export type BuilderOption = BuilderProduct & { selectable: boolean; selection_status: "compatible" | "unknown" | "warning" | "incompatible" | "unavailable"; selection_reasons: string[]; proposed_components: BuildComponent[] };
+export type BuilderOptions = { products: BuilderOption[]; page: number; last_page: number; selection_version: number };
+type OptionInput = { components: BuildComponent[]; component_type: string; selection_version: number; search: string; brand: string; sort: "name" | "price" | "price_desc"; page: number; candidate_configuration?: Record<string, string> };
+const wireComponents = (components: BuildComponent[]) => components.map(({ key, product_id, quantity, configuration }) => ({ key, product_id, quantity, configuration }));
 export type SavedBuild = { uuid: string; name: string; mode: "simple" | "advanced"; budget: string | null; edit_version: number; share_enabled: boolean; items: (BuildComponent & { name: string | null; price: string | null })[] };
 export type BuildInput = { name: string; mode: "simple" | "advanced"; budget: string | null; components: BuildComponent[]; edit_version?: number };
 export type BuilderCatalog = { components: Record<string, BuilderProduct[]>; templates: { uuid: string; name: string; description: string | null; budget: string | null; components: BuildComponent[] }[]; ruleset_version: number };
@@ -12,7 +16,8 @@ export function createPcBuilderApi(request: Request) {
   const path = (uuid: string) => `pc-builds/${encodeURIComponent(uuid)}`;
   return {
     catalog: () => data<BuilderCatalog>("pc-builder"),
-    validate: (components: BuildComponent[]) => data<BuildValidation>("pc-builder/validate", "POST", { components }),
+    validate: (components: BuildComponent[]) => data<BuildValidation>("pc-builder/validate", "POST", { components: wireComponents(components) }),
+    options: (input: OptionInput) => data<BuilderOptions>("pc-builder/options", "POST", { ...input, components: wireComponents(input.components) }),
     list: () => data<SavedBuild[]>("pc-builds"),
     save: (input: BuildInput, uuid?: string) => data<SavedBuild>(uuid ? path(uuid) : "pc-builds", uuid ? "PATCH" : "POST", input),
     duplicate: (uuid: string) => data<SavedBuild>(`${path(uuid)}/duplicate`, "POST"),

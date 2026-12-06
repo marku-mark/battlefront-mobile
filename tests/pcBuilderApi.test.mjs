@@ -42,3 +42,15 @@ test("corrupt legacy builds do not prevent importing valid local builds", () => 
 test("builder totals use decimal-safe catalog prices and selected quantities", () => {
   assert.equal(buildSubtotal([{ product_id: 1, quantity: 3 }, { product_id: 2, quantity: 1 }], [{ id: 1, price: "0.10" }, { id: 2, price: "0.20" }]), 0.5);
 });
+test("component options send only server selection fields and retain blocked verdicts", async () => {
+  const api = createPcBuilderApi(async (path, options) => {
+    assert.equal(path, "pc-builder/options");
+    const body = JSON.parse(options.body);
+    assert.equal(body.selection_version, 3);
+    assert.deepEqual(body.components, [{ key: "cpu", product_id: 2, quantity: 1, configuration: {} }]);
+    return { data: { selection_version: 3, products: [{ id: 3, selectable: false, selection_status: "incompatible", selection_reasons: ["Socket mismatch"] }] } };
+  });
+  const result = await api.options({ component_type: "motherboard", selection_version: 3, search: "", brand: "", sort: "name", page: 1, components: [{ key: "cpu", product_id: 2, component_type: "processor", quantity: 1, configuration: {} }] });
+  assert.equal(result.products[0].selectable, false);
+  assert.equal(result.products[0].selection_status, "incompatible");
+});
