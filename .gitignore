@@ -9,3 +9,6 @@ web-build/
 *firebase-adminsdk*.json
 firebase-service-account*.json
 graphify-out/
+
+# Local agent skills
+skills/
