@@ -1,3 +1,4 @@
+import { ScreenHeader } from "@/components/layout/ScreenHeader";
 import { useActiveFocusEffect, useScreenActive } from "@/hooks/useActiveScreen";
 import { useSession } from "@/hooks/useSession";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -50,20 +51,10 @@ export default function OrdersScreen() {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-background">
-      <View className="flex-row items-center px-4 py-3 border-b border-border">
-        <Pressable
-          accessibilityLabel="Go back from orders"
-          onPress={() => router.back()}
-          hitSlop={10}
-          className="w-9 h-9 items-center justify-center"
-        >
-          <Ionicons name="arrow-back" size={22} color="#f8fafc" />
-        </Pressable>
-        <Text className="text-foreground text-lg font-semibold ml-2">My orders</Text>
-      </View>
+    <SafeAreaView edges={["left", "right", "bottom"]} className="flex-1 bg-background">
+      <ScreenHeader title="My orders" onBack={() => router.back()} />
 
-      <FlatList refreshing={refreshing} onRefresh={() => void refresh()} onEndReached={loadMore} onEndReachedThreshold={0.4} data={owner !== null && loadedOwner === owner ? orders : []} keyExtractor={(order) => order.id} initialNumToRender={8} maxToRenderPerBatch={6} windowSize={5} showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16, paddingBottom: 32 }} ListHeaderComponent={owner !== null && orders.length > 0 ? <Text className="mb-4 text-muted-foreground text-sm">Your purchases, payment updates, and delivery progress</Text> : null} renderItem={({ item: order }) => (
+      <FlatList refreshing={refreshing} onRefresh={() => void refresh()} onEndReached={loadMore} onEndReachedThreshold={0.4} data={owner !== null && loadedOwner === owner ? orders : []} keyExtractor={(order) => order.id} initialNumToRender={8} maxToRenderPerBatch={6} windowSize={5} showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16, paddingBottom: 32 }} ListHeaderComponent={owner !== null && orders.length > 0 ? <Text className="mb-4 text-muted-foreground text-sm">Your purchases, payment updates, and delivery progress</Text> : undefined} renderItem={({ item: order }) => (
           <Pressable
             key={order.id}
             accessibilityRole="button"

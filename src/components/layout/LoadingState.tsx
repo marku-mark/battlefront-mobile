@@ -1,3 +1,4 @@
+import { useTheme } from "@/theme/ThemeProvider";
 import { ActivityIndicator, Text, View } from "react-native";
 
 type LoadingStateProps = {
@@ -5,9 +6,10 @@ type LoadingStateProps = {
 };
 
 export function LoadingState({ label }: LoadingStateProps) {
+  const { colors } = useTheme();
   return (
     <View accessibilityLiveRegion="polite" className="flex-1 items-center justify-center px-6">
-      <ActivityIndicator accessibilityLabel={label} color="#ef1b1b" />
+      <ActivityIndicator accessible={false} color={colors.primaryText} />
       <Text className="mt-3 text-muted-foreground text-sm">{label}</Text>
     </View>
   );

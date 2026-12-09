@@ -113,6 +113,7 @@ export function DeliveryAddressFields({
         editable={!disabled}
         maxLength={255}
         autoComplete="street-address"
+        returnKeyType="done"
         multiline
         textAlignVertical="top"
         placeholder="House number, building, street, or nearby landmark"

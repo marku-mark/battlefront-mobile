@@ -22,14 +22,13 @@ export function ScreenHeader({ title, subtitle, onBack, right }: ScreenHeaderPro
       className="border-b border-border bg-background px-4 pb-4"
       style={{ paddingTop: Math.max(insets.top, 12) }}
     >
-      <View className="min-h-[44px] flex-row items-center gap-3">
+      <View className="min-h-12 flex-row flex-wrap items-center gap-3">
         {onBack && (
           <Pressable
             accessibilityLabel="Go back"
             accessibilityRole="button"
             onPress={onBack}
-            hitSlop={8}
-            className="h-11 w-11 items-center justify-center rounded-lg border border-border bg-secondary"
+            className="h-12 w-12 items-center justify-center rounded-lg border border-border bg-secondary"
             style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
           >
             <Ionicons name="arrow-back" size={20} color={iconColor} />
@@ -37,12 +36,12 @@ export function ScreenHeader({ title, subtitle, onBack, right }: ScreenHeaderPro
         )}
 
         {!onBack && <LogoMark variant="symbol" size={36} />}
-        <View className="flex-1">
-          <Text className="text-foreground text-2xl font-bold" numberOfLines={1}>
+        <View className="min-w-24 flex-1">
+          <Text accessibilityRole="header" className="text-foreground text-2xl font-bold">
             {title}
           </Text>
           {subtitle && (
-            <Text className="text-muted-foreground text-sm mt-1" numberOfLines={2}>
+            <Text className="text-muted-foreground text-sm mt-1">
               {subtitle}
             </Text>
           )}

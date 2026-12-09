@@ -1,7 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useEffect, useState } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Pressable, Text, TextInput, View, type TextInputInstance } from "react-native";
 import { useTheme } from "@/theme/ThemeProvider";
 import { useSession } from "@/hooks/useSession";
 
@@ -27,6 +27,7 @@ export function ProductReviewPanel({
   const [localReviews, setLocalReviews] = useState<ProductReview[]>([]);
   const [isWriting, setIsWriting] = useState(false);
   const [selectedRating, setSelectedRating] = useState(5);
+  const reviewBody = useRef<TextInputInstance>(null);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [error, setError] = useState("");
@@ -126,7 +127,7 @@ export function ProductReviewPanel({
       {isWriting && (
         <View className="mt-3 rounded-lg border border-border bg-card p-4">
           <Text className="text-foreground text-sm font-semibold">Your rating</Text>
-          <View className="mt-2 flex-row gap-2">
+          <View className="mt-2 flex-row flex-wrap gap-1">
             {Array.from({ length: 5 }).map((_, index) => {
               const value = index + 1;
               return (
@@ -136,9 +137,9 @@ export function ProductReviewPanel({
                   accessibilityLabel={`${value} star${value === 1 ? "" : "s"}`}
                   accessibilityState={{ selected: selectedRating === value }}
                   onPress={() => setSelectedRating(value)}
-                  hitSlop={6}
+                  className="h-12 w-12 items-center justify-center"
                 >
-                  <Ionicons name={value <= selectedRating ? "star" : "star-outline"} size={25} color="#f59e0b" />
+                  <Ionicons name={value <= selectedRating ? "star" : "star-outline"} size={25} color={colors.rating} />
                 </Pressable>
               );
             })}
@@ -150,21 +151,26 @@ export function ProductReviewPanel({
             placeholder="Review title"
             placeholderTextColor={colors.muted}
             maxLength={80}
-            className="mt-3 h-11 rounded-lg border border-border bg-secondary px-3 text-foreground text-sm"
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => reviewBody.current?.focus()}
+            className="mt-3 min-h-12 rounded-lg border border-control-border bg-secondary px-3 text-foreground text-sm"
           />
           <TextInput
+            ref={reviewBody}
             accessibilityLabel="Review details"
             value={body}
             onChangeText={setBody}
             placeholder="What should other shoppers know?"
             placeholderTextColor={colors.muted}
             multiline
+            submitBehavior="newline"
             maxLength={500}
             textAlignVertical="top"
-            className="mt-2 min-h-24 rounded-lg border border-border bg-secondary px-3 py-3 text-foreground text-sm"
+            className="mt-2 min-h-24 rounded-lg border border-control-border bg-secondary px-3 py-3 text-foreground text-sm"
           />
-          {error ? <Text className="mt-2 text-danger text-xs">{error}</Text> : null}
-          <Pressable accessibilityRole="button" onPress={() => void submitReview()} className="mt-3 h-11 items-center justify-center rounded-lg bg-primary">
+          {error ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" className="mt-2 text-danger text-sm">{error}</Text> : null}
+          <Pressable accessibilityRole="button" onPress={() => void submitReview()} className="mt-3 min-h-12 items-center justify-center rounded-lg bg-primary">
             <Text className="text-primary-foreground text-sm font-bold">Submit review</Text>
           </Pressable>
         </View>

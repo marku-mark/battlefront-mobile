@@ -8,11 +8,11 @@ export type ChatPresentation = {
   choice_expires_at?: number;
   follow_up: string;
   query: string;
-  actions: { kind: "product" | "catalog" | "branches" | "orders" | "builder" | "login"; id?: number; label: string; query?: string }[];
+  actions: { kind: "product" | "catalog" | "branches" | "orders" | "builder" | "login"; id?: number; label: string; query?: string; view_label?: string }[];
   choices: { label: string; question: string }[];
   facts: { label: string; value: string }[];
 };
-export type ChatReply = { message: string; presentation?: ChatPresentation; source?: string; context_token: string | null; language: string };
+export type ChatReply = { message: string; presentation?: ChatPresentation; source?: string; context_token: string | null; language: string; retain_in_browser: boolean; context_status?: "stale" };
 
 export function activeChatChoiceToken(section: ChatPresentation, now = Date.now()): string | undefined {
   return section.choice_expires_at !== undefined && section.choice_expires_at * 1000 > now
@@ -41,7 +41,7 @@ export function safeChatPresentation(value: unknown, nested = false): ChatPresen
       stock: product.stock, notice: validText(product.notice) ? product.notice : null, image: validText(product.image) ? product.image : null })),
     follow_up: validText(row.follow_up) ? row.follow_up : "",
     query: validText(row.query, 200) ? row.query : "",
-    actions: (Array.isArray(row.actions) ? row.actions : []).filter((action: any) => action && ["product", "catalog", "branches", "orders", "builder", "login"].includes(action.kind) && validText(action.label) && (action.kind !== "product" || Number.isInteger(action.id) && action.id > 0)).slice(0, 8).map((action: any) => ({ kind: action.kind, label: action.label, ...(Number.isInteger(action.id) && action.id > 0 ? { id: action.id } : {}), ...(validText(action.query, 200) ? { query: action.query } : {}) })),
+    actions: (Array.isArray(row.actions) ? row.actions : []).filter((action: any) => action && ["product", "catalog", "branches", "orders", "builder", "login"].includes(action.kind) && validText(action.label) && (action.kind !== "product" || Number.isInteger(action.id) && action.id > 0)).slice(0, 8).map((action: any) => ({ kind: action.kind, label: action.label, ...(validText(action.view_label, 200) ? { view_label: action.view_label } : {}), ...(Number.isInteger(action.id) && action.id > 0 ? { id: action.id } : {}), ...(validText(action.query, 200) ? { query: action.query } : {}) })),
     choices: (Array.isArray(row.choices) ? row.choices : []).filter((choice: any) => choice && validText(choice.label) && validText(choice.question, 2000)).slice(0, 6),
     facts: (Array.isArray(row.facts) ? row.facts : []).filter((fact: any) => fact && validText(fact.label) && validText(fact.value)).slice(0, 8),
   };
@@ -54,16 +54,16 @@ export function createChatApi(request: <T>(path: string, options?: RequestInit) 
     reset() { context = null; generation++; },
     getContext() { return context; },
     restoreContext(token: string | null) { context = token; generation++; },
-    async reply(message: string, choiceToken?: string): Promise<ChatReply> {
+    async reply(message: string, choiceToken?: string, freshContext = false): Promise<ChatReply> {
       const owner = generation;
-      const response = await request<{ data: { message: string; context_token: string | null; presentation?: unknown; source?: string; language?: string } }>("chatbot", {
+      const response = await request<{ data: { message: string; context_token: string | null; presentation?: unknown; source?: string; language?: string; retain_in_browser?: boolean; context_status?: string } }>("chatbot", {
         method: "POST",
-        body: JSON.stringify({ message, context_token: context, ...(choiceToken ? { choice_token: choiceToken } : {}) }),
+        body: JSON.stringify({ message, context_token: freshContext ? null : context, ...(choiceToken ? { choice_token: choiceToken } : {}) }),
       });
       const result = response?.data;
       if (!result || typeof result.message !== "string" || !result.message.trim() || (result.context_token !== null && typeof result.context_token !== "string")) throw new Error("Support returned an unexpected reply. Please try again.");
       if (owner === generation) context = result.context_token;
-      return { message: result.message, presentation: safeChatPresentation(result.presentation), source: typeof result.source === "string" ? result.source : undefined, context_token: result.context_token, language: typeof result.language === "string" ? result.language : "en" };
+      return { message: result.message, presentation: safeChatPresentation(result.presentation), source: typeof result.source === "string" ? result.source : undefined, context_token: result.context_token, language: typeof result.language === "string" ? result.language : "en", retain_in_browser: result.retain_in_browser === true, ...(result.context_status === "stale" ? { context_status: "stale" as const } : {}) };
     },
   };
 }

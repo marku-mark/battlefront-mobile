@@ -1,9 +1,11 @@
+import { ScreenNotice } from "@/components/layout/ScreenNotice";
+import { KeyboardViewport, keyboardDismissMode } from "@/components/layout/KeyboardViewport";
 import { useActiveFocusEffect, useScreenActive } from "@/hooks/useActiveScreen";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Modal, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { Modal, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ProductCard } from "@/components/sections/ProductCard";
 import { ScreenHeader } from "@/components/layout/ScreenHeader";
@@ -131,128 +133,130 @@ export default function CategoriesScreen() {
   return (
     <SafeAreaView edges={["left", "right", "bottom"]} className="flex-1 bg-background">
       <ScreenHeader title="Browse products" subtitle="Search, filter, and compare Battlefront parts." />
-      <FlashList
-        ref={listRef}
-        onLoad={() => { if (restoreOffset > 0) listRef.current?.scrollToOffset({ offset: restoreOffset, animated: false }); }}
-        onScroll={(event) => { catalog.scrollOffset = event.nativeEvent.contentOffset.y; }}
-        scrollEventThrottle={100}
-        data={isLoading ? [] : visibleProducts}
-        refreshing={isRefreshing}
-        onRefresh={refreshProducts}
-        keyExtractor={(item) => item.id}
-        onEndReached={loadMoreProducts}
-        onEndReachedThreshold={0.4}
-        ListFooterComponent={isCatalogLoading && products.length > 0 ? <LoadingMoreFooter /> : hasLoadError && products.length > 0 ? <Pressable accessibilityRole="button" onPress={() => { void catalog.pager.next().catch(() => undefined); }} className="p-4"><Text className="text-primary-text text-center">Retry loading products</Text></Pressable> : null}
-        key={`category-products-${queryKey}-${layout.productColumns}`}
-        numColumns={layout.productColumns}
-        contentContainerStyle={{ paddingBottom: 32, paddingTop: 16, paddingHorizontal: 10, width: "100%", maxWidth: MAX_CONTENT_WIDTH, alignSelf: "center" }}
-        ListHeaderComponentStyle={{ marginHorizontal: -10 }}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        ListHeaderComponent={
-          <View className="pb-2">
-            {metadataError && <Pressable accessibilityRole="button" onPress={() => setRetryCount((count) => count + 1)} className="mx-4 p-3"><Text className="text-primary-text">Could not load filter options. Tap to retry.</Text></Pressable>}
-            <View className="self-center w-full px-4" style={{ maxWidth: MAX_CONTENT_WIDTH }}>
-              <View className="h-10 flex-row items-center gap-2 rounded-lg border border-border bg-secondary px-3">
-                <Ionicons name="search-outline" size={16} color={colors.icon} />
-                <TextInput
-                  value={productQuery}
-                  onChangeText={setProductQuery}
-                  placeholder="Search products in this list"
-                  placeholderTextColor={colors.muted}
-                  autoCapitalize="none"
-                  returnKeyType="search"
-                  accessibilityLabel="Search products in selected categories"
-                  className="flex-1 text-foreground text-sm"
-                />
-                {productQuery.length > 0 && (
-                  <Pressable accessibilityLabel="Clear product search" onPress={() => setProductQuery("")} hitSlop={8}>
-                    <Ionicons name="close-circle" size={18} color={colors.muted} />
-                  </Pressable>
+      <KeyboardViewport>
+        <FlashList
+          ref={listRef}
+          onLoad={() => { if (restoreOffset > 0) listRef.current?.scrollToOffset({ offset: restoreOffset, animated: false }); }}
+          onScroll={(event) => { catalog.scrollOffset = event.nativeEvent.contentOffset.y; }}
+          scrollEventThrottle={100}
+          data={isLoading ? [] : visibleProducts}
+          refreshing={isRefreshing}
+          onRefresh={refreshProducts}
+          keyExtractor={(item) => item.id}
+          onEndReached={loadMoreProducts}
+          onEndReachedThreshold={0.4}
+          ListFooterComponent={isCatalogLoading && products.length > 0 ? <LoadingMoreFooter /> : hasLoadError && products.length > 0 ? <Pressable accessibilityRole="button" onPress={() => { void catalog.pager.next().catch(() => undefined); }} className="p-4"><Text className="text-primary-text text-center">Retry loading products</Text></Pressable> : null}
+          key={`category-products-${queryKey}-${layout.productColumns}`}
+          numColumns={layout.productColumns}
+          contentContainerStyle={{ paddingBottom: 32, paddingTop: 16, paddingHorizontal: 10, width: "100%", maxWidth: MAX_CONTENT_WIDTH, alignSelf: "center" }}
+          ListHeaderComponentStyle={{ marginHorizontal: -10 }}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode={keyboardDismissMode}
+          ListHeaderComponent={
+            <View className="pb-2">
+              {metadataError && <Pressable accessibilityRole="button" onPress={() => setRetryCount((count) => count + 1)} className="mx-4 p-3"><Text className="text-primary-text">Could not load filter options. Tap to retry.</Text></Pressable>}
+              <View className="self-center w-full px-4" style={{ maxWidth: MAX_CONTENT_WIDTH }}>
+                <View className="min-h-12 flex-row items-center gap-2 rounded-lg border border-control-border bg-secondary px-3">
+                  <Ionicons name="search-outline" size={16} color={colors.icon} />
+                  <TextInput
+                    value={productQuery}
+                    onChangeText={setProductQuery}
+                    placeholder="Search products in this list"
+                    placeholderTextColor={colors.muted}
+                    autoCapitalize="none"
+                    returnKeyType="search"
+                    accessibilityLabel="Search products in selected categories"
+                    className="flex-1 text-foreground text-sm"
+                  />
+                  {productQuery.length > 0 && (
+                    <Pressable accessibilityRole="button" accessibilityLabel="Clear product search" onPress={() => setProductQuery("")} className="h-12 w-12 items-center justify-center">
+                      <Ionicons name="close-circle-outline" size={18} color={colors.muted} />
+                    </Pressable>
+                  )}
+                </View>
+                <Pressable accessibilityRole="button" onPress={() => router.push("/recommendations")} className="mt-3 min-h-12 flex-row flex-wrap items-center gap-2">
+                  <Ionicons name="sparkles-outline" size={17} color={colors.foreground} />
+                  <Text className="text-foreground text-sm font-semibold">See product suggestions</Text>
+                  <Ionicons name="arrow-forward" size={15} color={colors.muted} />
+                </Pressable>
+              </View>
+              {categories.length > 0 && (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: layout.horizontalPadding, paddingTop: 14 }}>
+                  {categories.map((category) => (
+                    <CategoryChip
+                      key={category.id}
+                      label={category.name}
+                      selected={selectedCategoryIds.includes(category.id)}
+                      onPress={() => setSelectedCategoryIds((current) => current.includes(category.id) ? current.filter((id) => id !== category.id) : [...current, category.id])}
+                    />
+                  ))}
+                </ScrollView>
+              )}
+              <View className="self-center w-full px-4 pt-4" style={{ maxWidth: MAX_CONTENT_WIDTH }}>
+                <View className="flex-row items-center justify-between gap-3">
+                  <View className="flex-1">
+                    <Text className="text-foreground text-base font-bold" numberOfLines={1}>
+                      {selectedCategories.length > 0 ? selectedCategories.map((category) => category.name).join(", ") : "All products"}
+                    </Text>
+                  </View>
+                  <FilterButton
+                    label={activeFilterCount > 0 ? `Filter (${activeFilterCount})` : "Filter and sort"}
+                    active={hasActiveFilters}
+                    onPress={openFilterSheet}
+                  />
+                </View>
+                {(selectedBrandId || priceFilter !== "all" || sortOrder !== "featured") && (
+                  <View className="flex-row flex-wrap items-center gap-2 mt-3">
+                    {selectedBrandId && (
+                      <FilterChip label={brands.find((brand) => brand.id === selectedBrandId)?.name ?? selectedBrandId} onRemove={() => setSelectedBrandId(null)} />
+                    )}
+                    {priceFilter !== "all" && <FilterChip label={getPriceFilterLabel(priceFilter)} onRemove={() => setPriceFilter("all")} />}
+                    {sortOrder !== "featured" && <FilterChip label={sortOrder === "price-low" ? "Price: low to high" : "Price: high to low"} onRemove={() => setSortOrder("featured")} />}
+                    <Pressable accessibilityRole="button" onPress={resetFilters} className="min-h-12 justify-center px-1">
+                      <Text className="text-primary-text text-xs font-semibold">Clear all</Text>
+                    </Pressable>
+                  </View>
                 )}
               </View>
-              <Pressable accessibilityRole="button" onPress={() => router.push("/recommendations")} className="mt-3 min-h-10 flex-row items-center gap-2">
-                <Ionicons name="sparkles-outline" size={17} color={colors.foreground} />
-                <Text className="text-foreground text-sm font-semibold">See product suggestions</Text>
-                <Ionicons name="arrow-forward" size={15} color={colors.muted} />
-              </Pressable>
             </View>
-            {categories.length > 0 && (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: layout.horizontalPadding, paddingTop: 14 }}>
-                {categories.map((category) => (
-                  <CategoryChip
-                    key={category.id}
-                    label={category.name}
-                    selected={selectedCategoryIds.includes(category.id)}
-                    onPress={() => setSelectedCategoryIds((current) => current.includes(category.id) ? current.filter((id) => id !== category.id) : [...current, category.id])}
-                  />
-                ))}
-              </ScrollView>
-            )}
-            <View className="self-center w-full px-4 pt-4" style={{ maxWidth: MAX_CONTENT_WIDTH }}>
-              <View className="flex-row items-center justify-between gap-3">
-                <View className="flex-1">
-                  <Text className="text-foreground text-base font-bold" numberOfLines={1}>
-                    {selectedCategories.length > 0 ? selectedCategories.map((category) => category.name).join(", ") : "All products"}
-                  </Text>
-                </View>
-                <FilterButton
-                  label={activeFilterCount > 0 ? `Filter (${activeFilterCount})` : "Filter and sort"}
-                  active={hasActiveFilters}
-                  onPress={openFilterSheet}
-                />
-              </View>
-              {(selectedBrandId || priceFilter !== "all" || sortOrder !== "featured") && (
-                <View className="flex-row flex-wrap items-center gap-2 mt-3">
-                  {selectedBrandId && (
-                    <FilterChip label={brands.find((brand) => brand.id === selectedBrandId)?.name ?? selectedBrandId} onRemove={() => setSelectedBrandId(null)} />
-                  )}
-                  {priceFilter !== "all" && <FilterChip label={getPriceFilterLabel(priceFilter)} onRemove={() => setPriceFilter("all")} />}
-                  {sortOrder !== "featured" && <FilterChip label={sortOrder === "price-low" ? "Price: low to high" : "Price: high to low"} onRemove={() => setSortOrder("featured")} />}
-                  <Pressable accessibilityRole="button" onPress={resetFilters} className="min-h-12 justify-center px-1">
-                    <Text className="text-primary-text text-xs font-semibold">Clear all</Text>
-                  </Pressable>
-                </View>
-              )}
-            </View>
-          </View>
-        }
-        ListEmptyComponent={
-          isLoading || isCatalogLoading ? (
-            <View accessible accessibilityLabel="Loading products" accessibilityState={{ busy: true }} className="pt-2">
-              {Array.from({ length: 2 }, (_, row) => (
-                <View key={row} className="flex-row">
-                  {Array.from({ length: layout.productColumns }, (_, column) => (
-                    <View key={column} style={{ flex: 1, paddingHorizontal: 6, paddingBottom: 12 }}>
-                      <View className="rounded-lg overflow-hidden border border-border bg-card" style={{ width: cardWidth }}>
-                        <View className="bg-secondary" style={{ height: cardWidth * 0.96 }} />
-                        <View className="px-2.5 pt-2.5 pb-3">
-                          <View className="h-3 rounded bg-secondary" />
-                          <View className="h-3 w-2/3 mt-2 rounded bg-secondary" />
-                          <View className="h-5 w-1/2 mt-3 rounded bg-secondary" />
-                          <View className="h-9 mt-3 rounded-lg bg-secondary" />
+          }
+          ListEmptyComponent={
+            isLoading || isCatalogLoading ? (
+              <View accessible accessibilityLabel="Loading products" accessibilityState={{ busy: true }} className="pt-2">
+                {Array.from({ length: 2 }, (_, row) => (
+                  <View key={row} className="flex-row">
+                    {Array.from({ length: layout.productColumns }, (_, column) => (
+                      <View key={column} style={{ flex: 1, paddingHorizontal: 6, paddingBottom: 12 }}>
+                        <View className="rounded-lg overflow-hidden border border-border bg-card" style={{ width: cardWidth }}>
+                          <View className="bg-secondary" style={{ height: cardWidth * 0.96 }} />
+                          <View className="px-2.5 pt-2.5 pb-3">
+                            <View className="h-3 rounded bg-secondary" />
+                            <View className="h-3 w-2/3 mt-2 rounded bg-secondary" />
+                            <View className="h-5 w-1/2 mt-3 rounded bg-secondary" />
+                            <View className="h-9 mt-3 rounded-lg bg-secondary" />
+                          </View>
                         </View>
                       </View>
-                    </View>
-                  ))}
-                </View>
-              ))}
-            </View>
-          ) : hasLoadError ? (
-            <CatalogState icon="cloud-offline-outline" title="Could not load products" message="Check your connection and try again." actionLabel="Try again" onAction={() => { void catalog.pager.next().catch(() => undefined); }} />
-          ) : !hasActiveFilters && !productQuery.trim() ? (
-            <CatalogState icon="search-outline" title="No products available" message="There are no products available in the catalog." />
-          ) : productQuery.trim() ? (
-            <CatalogState icon="search-outline" title="No matching products" message="Try another product name or clear the search." actionLabel="Clear search" onAction={() => setProductQuery("")} />
-          ) : selectedCategoryIds.length > 0 && !selectedBrandId && priceFilter === "all" ? (
-            <CatalogState icon="search-outline" title="No products in this category" message="Choose another category or browse all products." actionLabel="Browse all products" onAction={() => setSelectedCategoryIds([])} />
-          ) : (
-            <CatalogState icon="search-outline" title="No products match these filters" message="Remove a filter or reset the selection." actionLabel="Clear all" onAction={resetFilters} />
-          )
-        }
-        renderItem={renderProduct}
-      />
+                    ))}
+                  </View>
+                ))}
+              </View>
+            ) : hasLoadError ? (
+              <ScreenNotice icon="cloud-offline-outline" title="Could not load products" message="Check your connection and try again." actionLabel="Try again" onAction={() => { void catalog.pager.next().catch(() => undefined); }} />
+            ) : !hasActiveFilters && !productQuery.trim() ? (
+              <ScreenNotice icon="search-outline" title="No products available" message="There are no products available in the catalog." />
+            ) : productQuery.trim() ? (
+              <ScreenNotice icon="search-outline" title="No matching products" message="Try another product name or clear the search." actionLabel="Clear search" onAction={() => setProductQuery("")} />
+            ) : selectedCategoryIds.length > 0 && !selectedBrandId && priceFilter === "all" ? (
+              <ScreenNotice icon="search-outline" title="No products in this category" message="Choose another category or browse all products." actionLabel="Browse all products" onAction={() => setSelectedCategoryIds([])} />
+            ) : (
+              <ScreenNotice icon="search-outline" title="No products match these filters" message="Remove a filter or reset the selection." actionLabel="Clear all" onAction={resetFilters} />
+            )
+          }
+          renderItem={renderProduct}
+        />
 
+      </KeyboardViewport>
       <Modal
         visible={isFilterOpen}
         animationType="slide"
@@ -263,7 +267,7 @@ export default function CategoriesScreen() {
           <View className="max-h-[88%] w-full self-center rounded-t-3xl border-t border-border bg-background px-4 pt-4 pb-8" style={{ maxWidth: 680 }}>
             <View className="flex-row items-center justify-between">
               <Text className="text-foreground text-lg font-bold">Filter and sort</Text>
-              <Pressable accessibilityLabel="Cancel filters" onPress={() => setIsFilterOpen(false)} hitSlop={8} className="w-12 h-12 items-center justify-center">
+              <Pressable accessibilityRole="button" accessibilityLabel="Cancel filters" onPress={() => setIsFilterOpen(false)} className="w-12 h-12 items-center justify-center">
                 <Ionicons name="close" size={22} color={colors.foreground} />
               </Pressable>
             </View>
@@ -358,8 +362,4 @@ function getPriceFilterLabel(filter: PriceFilter): string {
   if (filter === "under-15k") return "Under ₱15k";
   if (filter === "over-15k") return "₱15k+";
   return "Any price";
-}
-
-function CatalogState({ icon, title, message, actionLabel, onAction, showSpinner = false }: { icon: "refresh-outline" | "cloud-offline-outline" | "search-outline"; title: string; message: string; actionLabel?: string; onAction?: () => void; showSpinner?: boolean }) {
-  return <View className="items-center py-12 px-4">{showSpinner ? <ActivityIndicator color="#ef1b1b" /> : <Ionicons name={icon} size={28} color="#9ca3af" />}<Text className="text-foreground text-sm font-semibold mt-3">{title}</Text><Text className="text-muted-foreground text-xs text-center mt-1">{message}</Text>{actionLabel && onAction && <Pressable onPress={onAction} className="bg-primary rounded-lg px-4 py-2.5 mt-4"><Text className="text-primary-foreground text-xs font-semibold">{actionLabel}</Text></Pressable>}</View>;
 }

@@ -31,6 +31,7 @@ module.exports = {
         "accent-foreground": "rgb(var(--secondary-foreground) / <alpha-value>)",
         input: "rgb(var(--secondary) / <alpha-value>)",
         border: "rgb(var(--border) / <alpha-value>)",
+        "control-border": "rgb(var(--control-border) / <alpha-value>)",
         ring: "rgb(var(--ring) / <alpha-value>)",
       },
       borderRadius: {

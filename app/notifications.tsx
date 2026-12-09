@@ -1,3 +1,4 @@
+import { LoadingState } from "@/components/layout/LoadingState";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import { useCallback, useMemo, useRef, useState } from "react";
@@ -150,16 +151,16 @@ export default function NotificationsScreen() {
     return grouped;
   }, [rows]);
   return <SafeAreaView edges={["left", "right", "bottom"]} className="flex-1 bg-background">
-    <ScreenHeader title="Notifications" subtitle={owner === null ? "Sign in to see order updates" : unreadCount > 0 ? `${unreadCount} unread update${unreadCount === 1 ? "" : "s"}` : "You are all caught up"} onBack={() => router.back()} right={<View className="flex-row items-center gap-3">
-      {owner !== null && loadedOwner === owner && !isLoading && unreadCount > 0 ? <Pressable accessibilityLabel="Mark all notifications as read" accessibilityRole="button" accessibilityState={{ disabled: isMarkingAll }} disabled={isMarkingAll} onPress={() => void markAll()} hitSlop={8} style={({ pressed }) => ({ opacity: isMarkingAll ? 0.55 : pressed ? 0.7 : 1 })}><Text className="text-primary-text text-xs font-semibold">{isMarkingAll ? "Marking..." : "Mark all"}</Text></Pressable> : null}
-      <Pressable accessibilityLabel="Manage push notification settings" accessibilityRole="button" onPress={() => router.push("/notification-settings")} hitSlop={8} className="h-10 w-10 items-center justify-center rounded-lg border border-border bg-secondary"><Ionicons name="settings-outline" size={17} color={isDark ? "#f8fafc" : "#30343b"} /></Pressable>
+    <ScreenHeader title="Notifications" subtitle={owner === null ? "Sign in to see order updates" : unreadCount > 0 ? `${unreadCount} unread update${unreadCount === 1 ? "" : "s"}` : "You are all caught up"} onBack={() => router.back()} right={<View className="flex-row flex-wrap items-center gap-2">
+      {owner !== null && loadedOwner === owner && !isLoading && unreadCount > 0 ? <Pressable accessibilityLabel="Mark all notifications as read" accessibilityRole="button" accessibilityState={{ disabled: isMarkingAll }} disabled={isMarkingAll} onPress={() => void markAll()} className="min-h-12 justify-center px-2" style={({ pressed }) => ({ opacity: isMarkingAll ? 0.55 : pressed ? 0.7 : 1 })}><Text className="text-primary-text text-xs font-semibold">{isMarkingAll ? "Marking..." : "Mark all"}</Text></Pressable> : null}
+      <Pressable accessibilityLabel="Manage push notification settings" accessibilityRole="button" onPress={() => router.push("/notification-settings")} className="h-12 w-12 items-center justify-center rounded-lg border border-control-border bg-secondary"><Ionicons name="settings-outline" size={17} color={isDark ? "#f8fafc" : "#30343b"} /></Pressable>
     </View>} />
     {error && <Pressable accessibilityRole="button" accessibilityLabel={`${error}. Tap to retry.`} onPress={() => void loadFirst(true)} className="mx-4 mt-3 rounded-lg border border-primary/40 bg-primary/10 p-3" style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}><Text className="text-foreground text-xs">{error} Tap to retry.</Text></Pressable>}
-    {isLoading && rows.length === 0 ? <View className="flex-1 items-center justify-center"><ActivityIndicator color="#ef1b1b" /><Text className="text-muted-foreground text-xs mt-3">Loading updates...</Text></View> : <SectionList
+    {isLoading && rows.length === 0 ? <LoadingState label="Loading updates..." /> : <SectionList
       sections={sections} keyExtractor={(item) => item.id} refreshing={isRefreshing} onRefresh={() => void loadFirst(true)} onEndReached={() => void loadMore()} onEndReachedThreshold={0.4}
       contentContainerStyle={{ padding: layout.horizontalPadding, paddingBottom: 28, width: "100%", maxWidth: 760, alignSelf: "center", flexGrow: 1 }}
       ListEmptyComponent={<View className="flex-1 items-center justify-center px-6"><View className="w-20 h-20 rounded-full bg-secondary border border-border items-center justify-center"><Ionicons name={error ? "cloud-offline-outline" : "notifications-off-outline"} size={34} color={isDark ? "#9ca3af" : "#68717e"} /></View><Text className="text-foreground text-lg font-semibold mt-5">{owner === null ? "Sign in for updates" : error ? "Notifications unavailable" : "No notifications yet"}</Text><Text className="mt-2 text-center text-muted-foreground text-sm leading-5">{owner === null ? "Order and delivery updates appear here after you sign in." : error ? "Check your connection and try again." : "Payment and delivery updates will appear here."}</Text>{owner === null ? <Pressable accessibilityRole="button" onPress={() => router.push("/account")} className="mt-5 min-h-11 justify-center rounded-lg bg-primary px-5"><Text className="text-primary-foreground text-sm font-semibold">Go to account</Text></Pressable> : null}</View>}
-      ListFooterComponent={isLoadingMore ? <ActivityIndicator color="#ef1b1b" /> : null}
+      ListFooterComponent={isLoadingMore ? <ActivityIndicator color="#ef1b1b" /> : undefined}
       renderSectionHeader={({ section }) => <Text accessibilityRole="header" className="bg-background pb-1 pt-5 text-muted-foreground text-xs font-bold uppercase tracking-wide">{section.title}</Text>}
       renderItem={({ item }) => <NotificationEntry item={item} disabled={readingId !== null || isMarkingAll} onPress={() => void openNotification(item)} />}
     />}

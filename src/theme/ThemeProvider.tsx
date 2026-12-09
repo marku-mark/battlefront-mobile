@@ -19,6 +19,7 @@ type ThemeContextValue = {
     icon: string;
     muted: string;
     primary: string;
+    primaryText: string;
     primaryForeground: string;
     rating: string;
   };
@@ -43,12 +44,13 @@ const themes = {
     "--icon": "203 213 225",
     "--placeholder": "148 163 184",
     "--success": "34 197 94",
-    "--danger": "239 68 68",
+    "--danger": "248 113 113",
     "--disabled": "156 163 175",
     "--primary-text": "248 113 113",
     "--border": "42 46 54",
+    "--control-border": "107 114 128",
     "--ring": "239 27 27",
-    colors: { background: "#090b10", border: "#2a2e36", foreground: "#f8fafc", icon: "#cbd5e1", muted: "#9ca3af", primary: "#b91c1c", primaryForeground: "#f8fafc", rating: "#f59e0b" },
+    colors: { background: "#090b10", border: "#2a2e36", foreground: "#f8fafc", icon: "#cbd5e1", muted: "#9ca3af", primary: "#b91c1c", primaryText: "#f87171", primaryForeground: "#f8fafc", rating: "#f59e0b" },
   },
   light: {
     "--background": "244 240 235",
@@ -68,8 +70,9 @@ const themes = {
     "--disabled": "89 96 106",
     "--primary-text": "171 41 35",
     "--border": "213 206 197",
+    "--control-border": "116 107 99",
     "--ring": "183 52 44",
-    colors: { background: "#f4f0eb", border: "#d5cec5", foreground: "#30343b", icon: "#4b5563", muted: "#68717e", primary: "#ab2923", primaryForeground: "#f8fafc", rating: "#a16207" },
+    colors: { background: "#f4f0eb", border: "#d5cec5", foreground: "#30343b", icon: "#4b5563", muted: "#59606a", primary: "#ab2923", primaryText: "#ab2923", primaryForeground: "#ffffff", rating: "#a16207" },
   },
 } as const;
 

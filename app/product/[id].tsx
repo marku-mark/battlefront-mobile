@@ -1,5 +1,5 @@
+import { ScreenHeader } from "@/components/layout/ScreenHeader";
 import { useActiveFocusEffect } from "@/hooks/useActiveScreen";
-import Ionicons from "@expo/vector-icons/Ionicons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
@@ -136,18 +136,8 @@ function ProductRouteState({
   const router = useRouter();
 
   return (
-    <SafeAreaView className="flex-1 bg-background">
-      <View className="flex-row items-center px-4 py-3 border-b border-border">
-        <Pressable
-          accessibilityLabel="Go back"
-          onPress={() => router.back()}
-          hitSlop={10}
-          className="w-9 h-9 items-center justify-center"
-        >
-          <Ionicons name="arrow-back" size={22} color="#f8fafc" />
-        </Pressable>
-        <Text className="text-foreground text-lg font-semibold ml-2">Product details</Text>
-      </View>
+    <SafeAreaView edges={["left", "right", "bottom"]} className="flex-1 bg-background">
+      <ScreenHeader title="Product details" onBack={() => router.back()} />
       <View className="flex-1 items-center justify-center px-6">
         {showSpinner && <ActivityIndicator color="#ef1b1b" />}
         <Text className="text-foreground text-base font-semibold mt-3">{label}</Text>

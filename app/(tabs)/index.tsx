@@ -1,3 +1,4 @@
+import type { BottomTabNavigationProp } from "expo-router/js-tabs";
 import { useActiveFocusEffect, useScreenActive } from "@/hooks/useActiveScreen";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -26,7 +27,7 @@ type HomeRow = { id: string; kind: "products"; products: Product[] } | { id: str
 
 export default function HomeScreen() {
   const router = useRouter();
-  const navigation = useNavigation();
+  const navigation = useNavigation<BottomTabNavigationProp<{ index: undefined }>>();
   const isScreenActive = useScreenActive();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const returnToSearch = useRef(false);

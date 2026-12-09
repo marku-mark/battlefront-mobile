@@ -1,5 +1,7 @@
+import { getChatPanelLayout } from "@/lib/keyboardLayout";
+import { keyboardDismissMode, useKeyboardViewport } from "@/components/layout/KeyboardViewport";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   Alert,
@@ -14,39 +16,56 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
-import { useSafeAreaInsets, SafeAreaView } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useChat } from "@/hooks/useChat";
 import { chatMessagesForDisplay, type ChatMessage } from "@/lib/chatState";
 import { useRouter } from "expo-router";
 
 import { useTheme } from "@/theme/ThemeProvider";
 import { chatQuestions } from "@/lib/chatQuestions";
-import { clearChatbotContext } from "@/lib/api";
-import { resolveChatAction } from "@/lib/chatActions";
+import { chatSectionActions, resolveChatAction, type ChatAction } from "@/lib/chatActions";
 import { activeChatChoiceToken } from "@/lib/chatApi";
 
 export function Chatbot() {
   const { colors, reducedMotion } = useTheme();
-  const { messages, pending: isReplying, error, retryAt, visible, close, draft, setDraft, send, sendChoice, reset, quickMenu, selectQuickMenu } = useChat();
+  const { messages, pending: isReplying, error, retryAt, visible, close, draft, setDraft, send, sendChoice, sendQuickQuestion, reset, quickMenu, selectQuickMenu } = useChat();
   const visibleMessages = useMemo(() => chatMessagesForDisplay(messages, error), [messages, error]);
   const { width, height } = useWindowDimensions();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const listRef = useRef<FlatList<ChatMessage>>(null);
   const nearBottom = useRef(true);
-  const [availableHeight, setAvailableHeight] = useState(height);
-  const [keyboardTop, setKeyboardTop] = useState<number | null>(null);
+  const scrollOffset = useRef(0);
+  const navigating = useRef(false);
+  const pendingProduct = useRef<string | null>(null);
+  const openPendingProduct = useCallback(() => {
+    const id = pendingProduct.current;
+    if (id === null) return;
+    pendingProduct.current = null;
+    router.push({ pathname: "/product/[id]", params: { id } });
+  }, [router]);
   useEffect(() => {
-    const show = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillChangeFrame" : "keyboardDidShow", (event) => setKeyboardTop(event.endCoordinates.height > 0 ? event.endCoordinates.screenY : null));
-    const hide = Keyboard.addListener("keyboardDidHide", () => setKeyboardTop(null));
-    return () => { show.remove(); hide.remove(); };
-  }, []);
-  const keyboardOverlap = keyboardTop === null ? 0 : Math.max(0, availableHeight - keyboardTop);
-  const panelSpace = Math.max(0, availableHeight - keyboardOverlap - insets.top - 24);
+    if (visible) {
+      navigating.current = false;
+    } else if (Platform.OS !== "ios") {
+      openPendingProduct();
+    }
+  }, [visible, openPendingProduct]);
+  const viewport = useKeyboardViewport(visible);
+  const { compactHeight, ...panelStyle } = getChatPanelLayout({
+    width, windowHeight: height, viewportHeight: viewport.height, overlap: viewport.overlap, keyboardOpen: viewport.keyboardOpen, ...insets,
+  });
+  const [showQuickQuestions, setShowQuickQuestions] = useState(false);
   const [newMessage, setNewMessage] = useState(false);
+  const newestMessageId = visibleMessages.at(-1)?.id;
+  const lastMessageId = useRef(newestMessageId);
+  useEffect(() => {
+    if (newestMessageId && lastMessageId.current !== newestMessageId && !nearBottom.current) setNewMessage(true);
+    lastMessageId.current = newestMessageId;
+  }, [newestMessageId]);
   const [clock, setClock] = useState(Date.now());
   const cooldown = Math.max(0, Math.ceil((retryAt - clock) / 1000));
-  useEffect(() => { if (messages.length === 1) { nearBottom.current = true; setNewMessage(false); } }, [messages.length]);
+  useEffect(() => { if (messages.length === 1) { nearBottom.current = true; setNewMessage(false); setShowQuickQuestions(false); } }, [messages.length]);
   useEffect(() => { if (retryAt <= Date.now()) return; setClock(Date.now()); const timer = setInterval(() => { setClock(Date.now()); if (Date.now() >= retryAt) clearInterval(timer); }, 1000); return () => clearInterval(timer); }, [retryAt]);
   useEffect(() => { if (visible && !isReplying && visibleMessages.length > 1) AccessibilityInfo.announceForAccessibility(visibleMessages[visibleMessages.length - 1].text); }, [visibleMessages, visible, isReplying]);
   useEffect(() => {
@@ -64,19 +83,33 @@ export function Chatbot() {
   function scrollToBottom() { nearBottom.current = true; setNewMessage(false); listRef.current?.scrollToEnd({ animated: !reducedMotion }); }
   function handleSend() { if (draft.trim() && !isReplying && !cooldown) { const text = draft; setDraft(""); nearBottom.current = true; void send(text); } }
   function clearConversation() { reset(); nearBottom.current = true; setNewMessage(false); }
-  function onClose() { close(); }
-  function navigate(path: "/orders" | "/store-locator") { close(false); router.push(path); }
-  function runQuickQuestion(question: string) { if (isReplying || cooldown) return; clearChatbotContext(); void send(question); }
+  function onClose() { Keyboard.dismiss(); close(); }
+  async function runQuickQuestion(question: string) {
+    if (isReplying || cooldown) return;
+    if (await sendQuickQuestion(question)) setShowQuickQuestions(false);
+  }
   function openAction(action: NonNullable<ChatMessage["presentation"]>["actions"][number]) {
     const destination = resolveChatAction(action);
-    if (!destination) return;
+    if (!destination || navigating.current) return;
+    navigating.current = true;
+    if (destination.kind === "product") {
+      pendingProduct.current = destination.id;
+      Keyboard.dismiss();
+      close(false);
+      return;
+    }
+    Keyboard.dismiss();
     close(false);
-    if (destination.kind === "product") router.push({ pathname: "/product/[id]", params: { id: destination.id } });
-    else if (destination.kind === "catalog") router.push({ pathname: "/(tabs)/categories", params: destination.query ? { query: destination.query } : {} });
+    if (destination.kind === "catalog") router.push({ pathname: "/(tabs)/categories", params: destination.query ? { query: destination.query } : {} });
     else if (destination.kind === "branches") router.push("/store-locator");
     else if (destination.kind === "orders") router.push("/orders");
     else if (destination.kind === "builder") router.push("/(tabs)/builder");
     else if (destination.kind === "login") router.push("/(tabs)/account");
+  }
+  function productAction(action: ChatAction, index: number) {
+    return <Pressable key={index} accessibilityRole="link" accessibilityLabel={"Open " + action.label} onPress={() => openAction(action)} className="min-h-12 justify-center">
+      <Text className="text-primary-text text-sm underline">{action.view_label ?? "View Product"}</Text>
+    </Pressable>;
   }
   return (
     <Modal
@@ -84,36 +117,42 @@ export function Chatbot() {
       animationType={reducedMotion ? "none" : "slide"}
       transparent
       onRequestClose={onClose}
-      onShow={() => { if (nearBottom.current) listRef.current?.scrollToEnd({ animated: false }); }}
+      onDismiss={openPendingProduct}
+      onShow={() => {
+        if (nearBottom.current) listRef.current?.scrollToEnd({ animated: false });
+        else listRef.current?.scrollToOffset({ animated: false, offset: scrollOffset.current });
+      }}
     >
       <View
         className="flex-1 bg-black/45 justify-end items-center"
       >
-        <View style={{ flex: 1, width: "100%", alignItems: "center", justifyContent: "flex-end" }} onLayout={({ nativeEvent }) => setAvailableHeight(nativeEvent.layout.height)}>
-        <Pressable className="absolute inset-0" onPress={onClose} />
-        <SafeAreaView edges={[]} style={{ width: Math.max(0, Math.min(520, width - 32 - insets.left - insets.right)), height: Math.min(height * 0.75, 640, panelSpace), marginBottom: keyboardOverlap + 8, paddingBottom: keyboardTop === null ? Math.max(insets.bottom, 8) : 8, borderRadius: 12 }} accessibilityViewIsModal className="bg-background border border-border overflow-hidden">
-          <View className="flex-row items-center justify-between px-3 py-2 border-b border-border">
+        <View ref={viewport.ref} collapsable={false} style={{ flex: 1, width: "100%", alignItems: "center", justifyContent: "flex-end" }} onLayout={viewport.measure}>
+        <Pressable accessible={false} importantForAccessibility="no" className="absolute inset-0" onPress={onClose} />
+        <View style={{ ...panelStyle, borderRadius: 12 }} accessibilityViewIsModal className="bg-background border border-border overflow-hidden">
+          <View className={`flex-row items-center justify-between px-3 border-b border-border ${compactHeight ? "" : "py-2"}`}>
             <View className="flex-row items-center gap-2 flex-1">
               <View className="w-8 h-8 rounded-lg bg-primary items-center justify-center">
                 <Ionicons name="chatbubble-ellipses" size={17} color={colors.primaryForeground} />
               </View>
               <View className="flex-1">
-                <Text className="text-foreground text-base font-semibold">Support</Text>
-                <Text className="text-muted-foreground text-xs">Shopping and order help</Text>
+                <Text accessibilityRole="header" className="text-foreground text-base font-semibold">Support</Text>
+                {!compactHeight && <Text className="text-muted-foreground text-xs">Shopping and order help</Text>}
               </View>
             </View>
             <Pressable
+              accessibilityRole="button"
               accessibilityLabel="Clear conversation"
               onPress={() => Alert.alert("New conversation?", "Clear this conversation?", [{ text: "Cancel", style: "cancel" }, { text: "Clear", style: "destructive", onPress: clearConversation }])}
-              hitSlop={10}
+
               className="w-12 h-12 items-center justify-center"
             >
               <Ionicons name="refresh-outline" size={20} color={colors.icon} />
             </Pressable>
             <Pressable
+              accessibilityRole="button"
               accessibilityLabel="Close chat"
               onPress={onClose}
-              hitSlop={10}
+
               className="w-12 h-12 items-center justify-center"
             >
               <Ionicons name="close" size={23} color={colors.foreground} />
@@ -123,14 +162,15 @@ export function Chatbot() {
           <FlatList
             ref={listRef}
             data={visibleMessages}
-            onScroll={({ nativeEvent: e }) => { nearBottom.current = e.contentSize.height - e.contentOffset.y - e.layoutMeasurement.height < 80; if (nearBottom.current) setNewMessage(false); }}
-            onContentSizeChange={() => { if (nearBottom.current) listRef.current?.scrollToEnd({ animated: !reducedMotion }); else setNewMessage(true); }}
+            onScroll={({ nativeEvent: e }) => { scrollOffset.current = e.contentOffset.y; nearBottom.current = e.contentSize.height - e.contentOffset.y - e.layoutMeasurement.height < 80; if (nearBottom.current) setNewMessage(false); }}
+            onContentSizeChange={() => { if (nearBottom.current) listRef.current?.scrollToEnd({ animated: !reducedMotion && !viewport.keyboardOpen }); }}
             onLayout={() => { if (nearBottom.current) listRef.current?.scrollToEnd({ animated: false }); }}
             keyExtractor={(item) => item.id}
             className="flex-1"
             // Match the web widget's 16px message inset and 12px message rhythm.
             contentContainerStyle={{ padding: 16, gap: 12 }}
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode={keyboardDismissMode}
             renderItem={({ item }) => (
               <View
                 className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 ${
@@ -139,14 +179,17 @@ export function Chatbot() {
                     : "self-start bg-card border border-border"
                 }`}
               >
-                {(item.presentation ? [...(item.presentation.sections ?? []), item.presentation] : [undefined]).map((section, sectionIndex) => (
-                  <View key={sectionIndex}>
+                {(item.presentation ? [...(item.presentation.sections ?? []), item.presentation] : [undefined]).map((section, sectionIndex) => {
+                  const text = section?.intro || (item.presentation?.sections?.length || section?.products.length ? "" : item.text);
+                  const actions = section ? chatSectionActions(section, text) : undefined;
+                  return <View key={sectionIndex}>
                     {section?.heading ? <Text className="mt-2 text-sm font-semibold text-foreground">{section.heading}</Text> : null}
-                    {(section?.intro ?? item.text) ? (
-                      <Text className={`text-sm leading-5 ${item.role === "user" ? "text-primary-foreground" : "text-foreground"}`}>
-                        {section?.intro ?? item.text}
-                      </Text>
-                    ) : null}
+                    {(actions?.paragraphs ?? [{ content: text, actions: [] }]).map((paragraph, index) => (
+                      <View key={index}>
+                        {paragraph.content ? <Text className={`text-sm leading-5 ${item.role === "user" ? "text-primary-foreground" : "text-foreground"}`}>{paragraph.content}</Text> : null}
+                        {paragraph.actions.map(productAction)}
+                      </View>
+                    ))}
                     {section?.facts.map((fact, index) => (
                       <View key={index} className="mt-2">
                         <Text className="text-muted-foreground text-xs">{fact.label}</Text>
@@ -205,10 +248,7 @@ export function Chatbot() {
                         <Text className="text-primary-text text-sm">{section.browse_label || "Browse matching products"}</Text>
                       </Pressable>
                     ) : null}
-                    {section?.actions
-                      .filter((action) => !(action.kind === "product" && section.products.some((product) => product.id === action.id))
-                        && !(action.kind === "catalog" && section.query && action.query === section.query))
-                      .map((action, index) => (
+                    {actions?.remaining.map((action, index) => action.kind === "product" ? productAction(action, index) : (
                         <Pressable
                           key={"action-" + index}
                           disabled={isReplying}
@@ -218,33 +258,38 @@ export function Chatbot() {
                           <Text className="text-primary-text text-sm">{action.label}</Text>
                         </Pressable>
                       ))}
-                  </View>
-                ))}
+                  </View>;
+                })}
                 {item.status === "sending" && <Text className="text-primary-foreground/80 text-xs mt-1">Sending…</Text>}
                 {item.status === "failed" && <Pressable accessibilityRole="button" accessibilityLabel="Retry failed message" disabled={isReplying || cooldown > 0} onPress={() => void send(item.text, item.id)} className="min-h-12 justify-center"><Text className="text-primary-foreground text-sm underline">{cooldown ? `Retry in ${cooldown}s` : "Message not sent. Tap to retry."}</Text></Pressable>}
               </View>
             )}
-            ListFooterComponent={isReplying ? (
-              <View className="self-start max-w-[82%] rounded-2xl border border-border bg-secondary px-3.5 py-2.5">
-                <Text className="text-muted-foreground text-xs">Support is replying…</Text>
+            ListFooterComponent={
+              <View>
+                {isReplying && (
+                  <View className="self-start max-w-[82%] rounded-2xl border border-border bg-secondary px-3.5 py-2.5">
+                    <Text className="text-muted-foreground text-xs">Support is replying…</Text>
+                  </View>
+                )}
+                {error && visibleMessages === messages && <Text accessibilityLiveRegion="polite" className="px-4 py-2 text-danger text-sm">{error}</Text>}
+                {(messages.length === 1 || showQuickQuestions) && <View className="py-2 border-t border-border">
+                  {quickMenu !== "main" && <Pressable accessibilityRole="button" onPress={() => selectQuickMenu("main")} className="min-h-12 justify-center px-4 py-2"><Text className="text-primary-text text-sm">Back to topics</Text></Pressable>}
+                  <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 12, gap: 8 }}>
+                    {chatQuestions[quickMenu].map((question) => <Pressable key={question.label} accessibilityRole="button" disabled={isReplying || cooldown > 0} onPress={() => question.menu ? selectQuickMenu(question.menu) : question.question && runQuickQuestion(question.question)} className="min-h-12 px-3 justify-center rounded-full border border-border bg-secondary"><Text className="text-foreground text-xs">{question.label}</Text></Pressable>)}
+                  </ScrollView>
+                </View>}
+                {messages.length > 1 && (
+                  <Pressable accessibilityRole="button" accessibilityState={{ expanded: showQuickQuestions }} onPress={() => { selectQuickMenu("main"); setShowQuickQuestions(!showQuickQuestions); }} className="min-h-12 px-4 justify-center">
+                    <Text className="text-primary-text text-sm">Quick questions</Text>
+                  </Pressable>
+                )}
               </View>
-            ) : null}
+            }
           />
 
-          {newMessage && <Pressable accessibilityRole="button" onPress={scrollToBottom} className="min-h-12 items-center justify-center"><Text className="text-primary-text">Jump to latest ↓</Text></Pressable>}
-          {error && visibleMessages === messages && <Text accessibilityLiveRegion="polite" className="px-4 py-2 text-danger text-sm">{error}</Text>}
-          {messages.length === 1 && <View className="py-2 border-t border-border">
-            {quickMenu !== "main" && <Pressable accessibilityRole="button" onPress={() => selectQuickMenu("main")} className="px-4 py-2"><Text className="text-primary-text text-sm">‹ All support topics</Text></Pressable>}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 12, gap: 6 }}>
-              {chatQuestions[quickMenu].map((question) => <Pressable key={question.label} accessibilityRole="button" disabled={isReplying || cooldown > 0} onPress={() => question.menu ? selectQuickMenu(question.menu) : question.question && runQuickQuestion(question.question)} className="min-h-10 px-3 justify-center rounded-full border border-border bg-secondary"><Text className="text-foreground text-xs">{question.label}</Text></Pressable>)}
-            </ScrollView>
-          </View>}
-          {messages.length === 1 && <View className="flex-row px-4 border-t border-border">
-            <Pressable accessibilityRole="button" onPress={() => navigate("/orders")} className="min-h-12 flex-1 justify-center"><Text className="text-primary-text text-sm">View orders</Text></Pressable>
-            <Pressable accessibilityRole="button" onPress={() => navigate("/store-locator")} className="min-h-12 flex-1 justify-center"><Text className="text-primary-text text-sm">Contact a store</Text></Pressable>
-          </View>}
-          <View className="flex-row items-end gap-2 px-4 py-3 border-t border-border">
-              <TextInput
+          {newMessage && !compactHeight && <Pressable accessibilityRole="button" onPress={scrollToBottom} className="min-h-12 items-center justify-center"><Text className="text-primary-text">Jump to latest</Text></Pressable>}
+          <View className={`flex-row items-end gap-2 px-4 border-t border-border ${compactHeight ? "py-1" : "py-3"}`}>
+            <TextInput
               accessibilityLabel="Message to support"
               value={draft}
               onChangeText={setDraft}
@@ -252,11 +297,13 @@ export function Chatbot() {
               placeholderTextColor={colors.muted}
               multiline
               maxLength={1000}
-              className="flex-1 min-h-12 bg-secondary border border-border rounded-lg px-3 py-2.5 text-foreground text-sm"
-              style={{ maxHeight: height < 500 ? 56 : 96 }}
-              onSubmitEditing={handleSend}
+              className="flex-1 min-h-12 bg-secondary border border-control-border rounded-lg px-3 py-2.5 text-foreground text-sm"
+              style={{ maxHeight: compactHeight ? 56 : 96 }}
+              textAlignVertical="top"
+              submitBehavior="newline"
             />
             <Pressable
+              accessibilityRole="button"
               accessibilityLabel="Send message"
               accessibilityState={{ disabled: !draft.trim() || isReplying || cooldown > 0 }}
               disabled={!draft.trim() || isReplying || cooldown > 0}
@@ -267,7 +314,7 @@ export function Chatbot() {
               <Ionicons name="send" size={17} color={colors.primaryForeground} />
             </Pressable>
           </View>
-        </SafeAreaView>
+        </View>
         </View>
       </View>
     </Modal>

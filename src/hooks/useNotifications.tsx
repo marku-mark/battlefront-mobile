@@ -1,5 +1,5 @@
 import Constants from "expo-constants";
-import { useNavigationContainerRef, useRouter } from "expo-router";
+import { useRootNavigationState, useRouter } from "expo-router";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AppState, Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
@@ -32,12 +32,11 @@ Notifications.setNotificationHandler({
 export function NotificationProvider({ children }: { children: ReactNode }) {
   const { session, isHydrated } = useSession();
   const router = useRouter();
-  const navigation = useNavigationContainerRef();
+  const navigationReady = Boolean(useRootNavigationState()?.key);
   const owner = session.mode === "customer" ? session.user.id : null;
   const sessionRevision = getSessionRevision();
   const [unreadCount, setUnreadCount] = useState(0);
   const [pendingTarget, setPendingTarget] = useState<NotificationTarget | null>(null);
-  const [navigationReady, setNavigationReady] = useState(false);
   const [pushStatus, setPushStatus] = useState<PushStatus>(supportsRemotePush ? "checking" : "unsupported");
   const [pushMessage, setPushMessage] = useState("");
   const countRequest = useRef(0);
@@ -158,14 +157,6 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     startupPermissionRequest.current = true;
     void syncPushRegistration(true).finally(() => setStartupPermissionReady(true));
   }, [syncPushRegistration]);
-
-  useEffect(() => {
-    const ready = () => setNavigationReady(navigation.isReady());
-    ready();
-    const readySubscription = navigation.addListener("ready", ready);
-    const stateSubscription = navigation.addListener("state", ready);
-    return () => { readySubscription(); stateSubscription(); };
-  }, [navigation]);
 
   useEffect(() => {
     countRequest.current++;

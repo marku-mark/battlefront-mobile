@@ -3,7 +3,7 @@
     "name": "Battlefront",
     "slug": "battlefront-mobile",
     "scheme": "battlefront",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "default",
     "userInterfaceStyle": "light",
     "icon": "./assets/battlefront-app-icon.png",

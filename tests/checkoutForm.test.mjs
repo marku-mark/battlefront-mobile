@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { checkoutRecipient, isPaymentAllowedByQuote, paymentForAvailableMethods, paymentForFulfillment, paymentProofError, formatCheckoutAmount, checkoutDetailsError, quoteForFulfillment } from "../src/lib/checkoutForm.ts";
+import { checkoutRecipient, defaultHostedPayment, isPaymentAllowedByQuote, paymentForAvailableMethods, paymentForFulfillment, paymentProofError, formatCheckoutAmount, checkoutDetailsError, quoteForFulfillment } from "../src/lib/checkoutForm.ts";
 
 const methods = [
   { value: "cash", available_for: ["pickup"] },
@@ -29,6 +29,23 @@ test("online payments stay available when a delivery quote lists their underlyin
   assert.equal(paymentForAvailableMethods(methods, "delivery", quoteMethods, "online"), "online");
   assert.equal(isPaymentAllowedByQuote("online", ["cod"]), false);
   assert.equal(paymentForAvailableMethods(methods, "delivery", ["cod"], "online"), "cod");
+});
+
+test("delivery prefers Online and QR Ph and keeps eligible customer choices", () => {
+  const offered = [
+    { value: "cash", available_for: ["pickup"] },
+    { value: "cod", available_for: ["delivery"] },
+    { value: "online", available_for: ["pickup", "delivery"] },
+  ];
+  assert.equal(paymentForFulfillment(offered, "pickup", ""), "online");
+  assert.equal(paymentForFulfillment(offered, "delivery", "cash"), "online");
+  assert.equal(paymentForAvailableMethods(offered, "delivery", ["cod", "gcash"], ""), "online");
+  assert.equal(paymentForAvailableMethods(offered, "delivery", ["cod", "online"], "online"), "online");
+  assert.equal(paymentForAvailableMethods(offered, "delivery", ["cod", "gcash"], "cod"), "cod");
+  assert.equal(paymentForAvailableMethods(offered, "delivery", ["cod"], "online"), "cod");
+  assert.equal(defaultHostedPayment(["card", "qrph"], ""), "qrph");
+  assert.equal(defaultHostedPayment(["card", "qrph"], "card"), "card");
+  assert.equal(defaultHostedPayment(["card"], "qrph"), "card");
 });
 
 test("wallet proof accepts supported images up to 5 MB and rejects missing, oversized, and unsupported proof", () => {

@@ -1,5 +1,3 @@
-import type { ImageSourcePropType } from "react-native";
-
 export type Category = {
   id: string;
   name: string;
@@ -33,7 +31,7 @@ export function getProductVariants(product: Product): string[] {
   return [];
 }
 
-export function getProductImageSource(image: Product["image"]): ImageSourcePropType | undefined {
+export function getProductImageSource(image: Product["image"]): { uri: string } | undefined {
   if (!image) return undefined;
 
   const apiUrl = process.env.EXPO_PUBLIC_API_URL;

@@ -4,11 +4,11 @@ import { useState } from "react";
 import { StyleSheet, Text, View, type ImageProps } from "react-native";
 import { useTheme } from "@/theme/ThemeProvider";
 
-type Props = Pick<ImageProps, "source" | "style" | "resizeMode" | "accessible" | "accessibilityLabel"> & { className?: string };
+type Props = Pick<ImageProps, "style" | "resizeMode" | "accessible" | "accessibilityLabel"> & { source?: { uri: string }; className?: string };
 
 export function ProductImage({ source, style, className, resizeMode = "cover", accessible, accessibilityLabel }: Props) {
   const { colors } = useTheme();
-  const sourceKey = typeof source === "object" && !Array.isArray(source) ? source?.uri : String(source);
+  const sourceKey = source?.uri;
   const [failedSource, setFailedSource] = useState<string>();
   const failed = !source || failedSource === sourceKey;
   return <View className={className} style={[style, { overflow: "hidden" }]} accessible={accessible} accessibilityLabel={accessibilityLabel}>

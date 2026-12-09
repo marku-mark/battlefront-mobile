@@ -1,3 +1,5 @@
+import { useTheme } from "@/theme/ThemeProvider";
+import { ScreenHeader } from "@/components/layout/ScreenHeader";
 import { useActiveFocusEffect, useScreenActive } from "@/hooks/useActiveScreen";
 import { ProductImage } from "@/components/products/ProductImage";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -21,6 +23,7 @@ function formatPrice(value: number): string {
 import { wishlistRows } from "@/lib/wishlistRows";
 
 export default function WishlistScreen() {
+  const { colors } = useTheme();
   const router = useRouter();
   const isScreenActive = useScreenActive();
   const { width } = useWindowDimensions();
@@ -28,7 +31,6 @@ export default function WishlistScreen() {
   const { items: wishlistIds, toggleWishlist, isLoading: isWishlistLoading } = useWishlist();
   const { importGuestWishlist, getGuestWishlist } = useGuestWishlistImport();
   const { addItem, items: cartItems, isUpdating } = useCart();
-  const [removedProduct, setRemovedProduct] = useState<Product | null>(null);
   const [catalogProducts, setCatalogProducts] = useState<Product[]>([]);
   const [isCatalogLoading, setIsCatalogLoading] = useState(true);
   const [hasCatalogError, setHasCatalogError] = useState(false);
@@ -42,7 +44,7 @@ export default function WishlistScreen() {
   const loadingMore = useRef(false);
   const idsKey = wishlistIds.slice(0, visibleCount).join(",");
 
-  useEffect(() => { setVisibleCount(12); setRemovedProduct(null); }, [owner]);
+  useEffect(() => { setVisibleCount(12); }, [owner]);
   useActiveFocusEffect(useCallback(() => {
     if (!isHydrated || isWishlistLoading) return;
     let active = true;
@@ -59,23 +61,8 @@ export default function WishlistScreen() {
   const products = catalogProducts.filter((product) => wishlistIds.includes(product.id));
 
   return (
-    <SafeAreaView className="flex-1 bg-background">
-      <View className="flex-row items-center px-4 py-3 border-b border-border">
-        <Pressable
-          onPress={() => router.back()}
-          accessibilityLabel="Back to account"
-          hitSlop={10}
-          className="w-9 h-9 items-center justify-center"
-        >
-          <Ionicons name="arrow-back" size={22} color="#f8fafc" />
-        </Pressable>
-        <View className="ml-2">
-          <Text className="text-foreground text-lg font-bold">Wishlist</Text>
-          <Text className="text-muted-foreground text-xs mt-0.5">
-            {isLoading ? "Loading saved items" : `${wishlistIds.length} saved item${wishlistIds.length === 1 ? "" : "s"}`}
-          </Text>
-        </View>
-      </View>
+    <SafeAreaView edges={["left", "right", "bottom"]} className="flex-1 bg-background">
+      <ScreenHeader title="Wishlist" subtitle={isLoading ? "Loading saved items" : wishlistIds.length + " saved " + (wishlistIds.length === 1 ? "item" : "items")} onBack={() => router.back()} />
 
       {session.mode === "customer" && guestWishlistCount > 0 ? (
         <View className="mx-4 mt-3 flex-row items-center gap-3 rounded-lg border border-border bg-card p-3">
@@ -96,7 +83,7 @@ export default function WishlistScreen() {
         <LoadingState label="Loading wishlist..." />
       ) : hasCatalogError && catalogProducts.length === 0 ? (
         <View className="flex-1 items-center justify-center px-6">
-          <Ionicons name="cloud-offline-outline" size={30} color="#94a3b8" />
+          <Ionicons name="cloud-offline-outline" size={30} color={colors.icon} />
           <Text className="mt-3 text-foreground text-sm font-semibold">Could not load saved products</Text>
           <Text className="mt-1 text-center text-muted-foreground text-xs">Check the local catalog and try again.</Text>
           <Pressable onPress={loadCatalog} className="mt-4 rounded-lg bg-primary px-4 py-2.5">
@@ -106,27 +93,12 @@ export default function WishlistScreen() {
       ) : products.length === 0 && wishlistIds.length === 0 ? (
         <View className="flex-1 items-center justify-center px-6">
           <View className="w-20 h-20 rounded-full bg-secondary items-center justify-center border border-border">
-            <Ionicons name="heart-outline" size={34} color="#94a3b8" />
+            <Ionicons name="heart-outline" size={34} color={colors.icon} />
           </View>
           <Text className="text-foreground text-lg font-semibold mt-5">Your wishlist is empty</Text>
           <Text className="text-muted-foreground text-sm text-center mt-2 max-w-[280px]">
             Save products you love so they are ready when you want to buy.
           </Text>
-          {removedProduct && (
-            <View className="flex-row items-center rounded-lg border border-primary/30 bg-primary/10 px-3 py-3 mt-5">
-              <Text className="text-foreground text-xs">{removedProduct.name} removed</Text>
-              <Pressable
-                accessibilityLabel="Undo remove wishlist item"
-                onPress={() => {
-                  toggleWishlist(removedProduct.id);
-                  setRemovedProduct(null);
-                }}
-                className="ml-3 px-2 py-1"
-              >
-                <Text className="text-primary-text text-xs font-bold">Undo</Text>
-              </Pressable>
-            </View>
-          )}
           <Pressable
             onPress={() => router.replace("/")}
             className="bg-primary rounded-lg px-5 py-3 mt-6"
@@ -136,21 +108,7 @@ export default function WishlistScreen() {
           </Pressable>
         </View>
       ) : (
-        <FlatList data={hasCatalogError ? products : wishlistRows(wishlistIds.slice(0, visibleCount), products)} keyExtractor={(product) => product.id} initialNumToRender={8} maxToRenderPerBatch={6} windowSize={5} onEndReached={() => { if (isScreenActive() && !isCatalogLoading && !loadingMore.current && visibleCount < wishlistIds.length) { loadingMore.current = true; setVisibleCount((count) => count + 12); } }} onEndReachedThreshold={0.4} ListFooterComponent={<Text className="text-muted-foreground text-center py-3">{isCatalogLoading ? "Loading saved products…" : hasCatalogError ? "Some products could not be updated." : visibleCount < wishlistIds.length ? "Scroll for more saved products" : ""}</Text>} showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: layout.horizontalPadding, paddingBottom: 28, width: "100%", maxWidth: 860, alignSelf: "center" }} ListHeaderComponent={removedProduct ? (
-            <View className="flex-row items-center justify-between rounded-lg border border-primary/30 bg-primary/10 px-3 py-3 mb-3">
-              <Text className="flex-1 text-foreground text-xs">{removedProduct.name} removed</Text>
-              <Pressable
-                accessibilityLabel="Undo remove wishlist item"
-                onPress={() => {
-                  toggleWishlist(removedProduct.id);
-                  setRemovedProduct(null);
-                }}
-                className="px-2 py-1"
-              >
-                <Text className="text-primary-text text-xs font-bold">Undo</Text>
-              </Pressable>
-            </View>
-          ) : null} renderItem={({ item: product }) => "unavailable" in product ? (
+        <FlatList data={hasCatalogError ? products : wishlistRows(wishlistIds.slice(0, visibleCount), products)} keyExtractor={(product) => product.id} initialNumToRender={8} maxToRenderPerBatch={6} windowSize={5} onEndReached={() => { if (isScreenActive() && !isCatalogLoading && !loadingMore.current && visibleCount < wishlistIds.length) { loadingMore.current = true; setVisibleCount((count) => count + 12); } }} onEndReachedThreshold={0.4} ListFooterComponent={<Text className="text-muted-foreground text-center py-3">{isCatalogLoading ? "Loading saved products…" : hasCatalogError ? "Some products could not be updated." : visibleCount < wishlistIds.length ? "Scroll for more saved products" : ""}</Text>} showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: layout.horizontalPadding, paddingBottom: 28, width: "100%", maxWidth: 860, alignSelf: "center" }} renderItem={({ item: product }) => "unavailable" in product ? (
             <View className="mb-3 border-b border-border p-3"><Text className="text-foreground">{isCatalogLoading ? "Loading saved product…" : `Saved product #${product.id} is currently unavailable.`}</Text><Pressable disabled={isCatalogLoading} onPress={() => toggleWishlist(product.id)} className="min-h-12 justify-center"><Text className="text-primary-text">Remove from wishlist</Text></Pressable></View>
           ) : (
             <View key={product.id} className="flex-row bg-card border border-border rounded-lg p-3 mb-3 ">
@@ -170,14 +128,12 @@ export default function WishlistScreen() {
                     <Text className="text-foreground text-sm font-semibold" numberOfLines={2}>{product.name}</Text>
                   </Pressable>
                   <Pressable
+                    accessibilityRole="button"
                     accessibilityLabel={`Remove ${product.name} from wishlist`}
-                    onPress={() => {
-                      setRemovedProduct(product);
-                      toggleWishlist(product.id);
-                    }}
-                    hitSlop={8}
+                    onPress={() => toggleWishlist(product.id)}
+                    className="h-12 w-12 items-center justify-center"
                   >
-                    <Ionicons name="heart" size={18} color="#ef1b1b" />
+                    <Ionicons name="heart" size={18} color={colors.primaryText} />
                   </Pressable>
                 </View>
 

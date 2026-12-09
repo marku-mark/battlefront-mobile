@@ -86,7 +86,7 @@ export function NotificationPreview({ visible, onClose, onViewAll }: { visible: 
       <View accessibilityViewIsModal className="self-center max-w-[520px] overflow-hidden rounded-lg border border-border bg-card" style={{ marginTop: insets.top + 72, width: "92%", elevation: 12 }}>
         <View className="flex-row items-center justify-between border-b border-border px-4 py-3">
           <Text accessibilityRole="header" className="text-foreground text-base font-bold">Recent updates</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close notification preview" onPress={onClose} hitSlop={10}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close notification preview" onPress={onClose} className="min-h-12 min-w-12 items-center justify-center">
             <Ionicons name="close" size={21} color={colors.icon} />
           </Pressable>
         </View>

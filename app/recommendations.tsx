@@ -1,3 +1,6 @@
+import { LoadingState } from "@/components/layout/LoadingState";
+import { ScreenNotice } from "@/components/layout/ScreenNotice";
+import { ScreenHeader } from "@/components/layout/ScreenHeader";
 import { useCallback, useRef, useState } from "react";
 import { useActiveFocusEffect, useScreenActive } from "@/hooks/useActiveScreen";
 import { useRouter } from "expo-router";
@@ -63,19 +66,15 @@ export default function RecommendationsScreen() {
     router.push({ pathname: "/product/[id]", params: { id: recommendation.product.id } });
   }
 
-  return <SafeAreaView className="flex-1 bg-background">
+  return <SafeAreaView edges={["left", "right", "bottom"]} className="flex-1 bg-background">
+    <ScreenHeader title="Product recommendations" onBack={() => router.back()} />
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
-      <Pressable onPress={() => router.back()}><Text className="text-primary-text">Back</Text></Pressable>
-      <Text className="text-foreground text-xl font-bold mt-4">Product recommendations</Text>
-      <Text className="text-muted-foreground text-sm mt-2">Suggestions selected using Battlefront’s available product and shopping data.</Text>
-      {loading && recommendations.length === 0 ? <ActivityIndicator className="mt-6" /> : null}
-      {error ? <View className="mt-4 rounded-lg border border-border bg-card p-4">
-        <Text accessibilityRole="alert" className="text-danger">{error}</Text>
-        <Pressable onPress={() => void loadRecommendations(isScreenActive)} className="mt-3 rounded-lg bg-primary p-3"><Text className="text-primary-foreground text-center">Try again</Text></Pressable>
-      </View> : null}
-      {!loading && !error && recommendations.length === 0 ? <Text className="text-muted-foreground mt-5">No recommendations are available right now.</Text> : null}
+      {loading && recommendations.length === 0 && <View className="py-10"><LoadingState label="Loading recommendations..." /></View>}
+      {error ? <ScreenNotice icon="cloud-offline-outline" title="Could not load recommendations" message={error} actionLabel="Try again" onAction={() => void loadRecommendations(isScreenActive)} /> : null}
+      {!loading && !error && recommendations.length === 0 && <ScreenNotice icon="sparkles-outline" title="No recommendations yet" />}
       {recommendations.map((recommendation, index) => <Pressable
         key={recommendation.product.id}
+        accessibilityRole="button"
         onPress={() => openRecommendation(recommendation, index + 1)}
         className="mt-4 flex-row rounded-lg border border-border bg-card p-3"
       >

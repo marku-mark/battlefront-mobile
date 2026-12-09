@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { chatMessagesForDisplay, createChatState } from "../src/lib/chatState.ts";
 import { activeChatChoiceToken, createChatApi } from "../src/lib/chatApi.ts";
 import { readChatTranscript, writeChatTranscript } from "../src/lib/chatPersistence.ts";
-import { resolveChatAction } from "../src/lib/chatActions.ts";
+import { chatSectionActions, resolveChatAction } from "../src/lib/chatActions.ts";
 
 const deferred = () => { let resolve; let reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
 const reply = message => ({ message, context_token: null, language: "en" });
@@ -120,19 +120,23 @@ test("late transport response cannot restore cleared context", async () => {
   await api.reply("new"); assert.equal(bodies[1].context_token, null);
 });
 
-test("chat transcript is identity scoped, expires, preserves structured replies, and filters private input", () => {
+test("chat transcript saves only approved replies, scopes them to identity, and expires", () => {
   const expiry = Date.now() + 15 * 60 * 1000;
   const raw = writeChatTranscript("customer:12", [
-    { id: "1", role: "user", text: "My email is person@example.com", status: "sent" },
-    { id: "2", role: "assistant", text: "Here is the GPU", source: "fallback", language: "en", presentation: { intro: "Here is the GPU", products: [{ id: 4, name: "GPU", price: 25, stock: "In stock" }], actions: [], choices: [], facts: [], follow_up: "Want another?", query: "GPU" } },
-    { id: "3", role: "user", text: "Interrupted question", status: "sending" },
-  ], "password: abc123", "opaque-token", expiry);
+    { id: "1", role: "user", text: "My email is person@example.com", status: "sent", retain: true },
+    { id: "2", role: "assistant", text: "Here is the GPU", retain: true, source: "fallback", language: "en", presentation: { intro: "Here is the GPU", products: [{ id: 4, name: "GPU", price: 25, stock: "In stock" }], actions: [], choices: [], facts: [], follow_up: "Want another?", query: "GPU" } },
+    { id: "3", role: "user", text: "Interrupted question", status: "sending", retain: true },
+    { id: "4", role: "assistant", text: "Private order details", retain: false },
+    { id: "5", role: "user", text: "Failed question", status: "failed", retain: true },
+  ], "private-token", expiry);
   const restored = readChatTranscript(raw, "customer:12");
   assert.equal(restored.messages[0].text, "Question omitted from saved history for privacy.");
   assert.equal(restored.messages[1].presentation.products[0].name, "GPU");
-  assert.equal(restored.messages[2].status, "failed");
-  assert.equal(restored.draft, "");
-  assert.equal(restored.contextToken, "opaque-token");
+  assert.equal(restored.messages.length, 2);
+  assert.equal(restored.contextToken, null);
+  assert.equal(readChatTranscript(raw.replace('"version":2', '"version":1'), "customer:12"), null);
+  const publicRaw = writeChatTranscript("customer:12", restored.messages, "public-token", expiry);
+  assert.equal(readChatTranscript(publicRaw, "customer:12").contextToken, "public-token");
   assert.equal(readChatTranscript(raw, "customer:13"), null);
   assert.equal(readChatTranscript(raw, "customer:12", expiry), null);
 });
@@ -142,4 +146,36 @@ test("chat action destinations cover customer routes and reject malformed produc
   assert.deepEqual(resolveChatAction({ kind: "catalog", label: "Browse", query: "graphics card" }), { kind: "catalog", query: "graphics card" });
   for (const kind of ["branches", "orders", "builder", "login"]) assert.deepEqual(resolveChatAction({ kind, label: kind }), { kind });
   assert.equal(resolveChatAction({ kind: "product", label: "Missing id" }), null);
+});
+
+
+test("quick questions are independent and a failed shortcut leaves the previous context usable", async () => {
+  const bodies = [];
+  const api = createChatApi(async (_, options) => {
+    bodies.push(JSON.parse(options.body));
+    if (bodies.length === 2) throw new Error("offline");
+    return { data: { message: "Answer", context_token: "catalog-token", retain_in_browser: true,
+      ...(bodies.length === 3 ? { context_status: "stale" } : {}) } };
+  });
+  const store = createChatState(api.reply, api.reset);
+  await store.send("Show me GPUs");
+  assert.equal(await store.send("What are the payment options?", undefined, undefined, true), false);
+  await store.send("Do you sell another one?");
+  assert.deepEqual(bodies.map((body) => body.context_token), [null, null, "catalog-token"]);
+  assert.match(store.snapshot().error, /earlier chat context changed/);
+  assert.equal(store.snapshot().messages.at(-1).retain, true);
+});
+
+test("mobile places localized links near product descriptions and lets unavailable cards own their actions", async () => {
+  const api = createChatApi(async () => ({ data: { message: "Products", context_token: null, presentation: {
+    intro: "Compare a GPU and CPU.", sections: [{ heading: "Products", intro: "GPU summary.\n\nGPU details.\n\nCPU details.",
+      products: [{ id: 2, name: "CPU", stock: "Unavailable", link_available: false }],
+      actions: [{ kind: "product", id: 1, label: "GPU", view_label: "Tingnan" }, { kind: "product", id: 2, label: "CPU" }, { kind: "product", id: 3, label: "RAM" }]
+    }],
+  } } }));
+  const section = (await api.reply("Compare products")).presentation.sections[0];
+  const { paragraphs, remaining } = chatSectionActions(section, section.intro);
+  assert.deepEqual(paragraphs.map((entry) => entry.actions.map((action) => action.id)), [[], [1], []]);
+  assert.equal(paragraphs[1].actions[0].view_label, "Tingnan");
+  assert.deepEqual(remaining.map((action) => action.id), [3]);
 });

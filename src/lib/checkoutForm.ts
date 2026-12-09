@@ -9,19 +9,24 @@ export function checkoutRecipient(customer: { name: string; default_delivery_add
   };
 }
 
+function chooseAvailablePayment(available: PaymentMethod[], current: string): string {
+  if (available.some((method) => method.value === current)) return current;
+  return available.find((method) => method.value === "online")?.value ?? available[0]?.value ?? "";
+}
+
 export function paymentForFulfillment(methods: PaymentMethod[], fulfillment: string, current: string): string {
   const available = methods.filter((method) => method.available_for.includes(fulfillment));
-  return available.some((method) => method.value === current) ? current : available[0]?.value ?? "";
+  return chooseAvailablePayment(available, current);
 }
 
 export function paymentForAvailableMethods(methods: PaymentMethod[], fulfillment: string, allowedValues: string[] | null, current: string): string {
   const available = methods.filter((method) => method.available_for.includes(fulfillment) && isPaymentAllowedByQuote(method.value, allowedValues));
-  return available.some((method) => method.value === current) ? current : available[0]?.value ?? "";
+  return chooseAvailablePayment(available, current);
 }
 
 export function isPaymentAllowedByQuote(paymentMethod: string, quoteMethods: string[] | null): boolean {
   if (quoteMethods === null) return true;
-  if (paymentMethod === "online") return quoteMethods.some((method) => method === "gcash" || method === "maya");
+  if (paymentMethod === "online") return quoteMethods.some((method) => method === "online" || method === "gcash" || method === "maya");
   return quoteMethods.includes(paymentMethod);
 }
 

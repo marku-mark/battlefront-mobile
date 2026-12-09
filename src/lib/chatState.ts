@@ -1,5 +1,5 @@
 import type { ChatReply, ChatPresentation } from "./chatApi";
-export type ChatMessage = { id: string; role: "assistant" | "user"; text: string; status?: "sending" | "sent" | "failed"; presentation?: ChatPresentation; source?: string; language?: string };
+export type ChatMessage = { id: string; role: "assistant" | "user"; text: string; status?: "sending" | "sent" | "failed"; presentation?: ChatPresentation; source?: string; language?: string; retain?: boolean };
 export type ChatState = { messages: ChatMessage[]; pending: boolean; error: string; retryAt: number };
 const lengthError = "Keep messages within 1,000 characters.";
 
@@ -9,11 +9,11 @@ export function chatMessagesForDisplay(messages: ChatMessage[], error: string): 
     : messages;
 }
 
-export function createChatState(send: (text: string, choiceToken?: string) => Promise<ChatReply>, resetContext: () => void, now = Date.now) {
+export function createChatState(send: (text: string, choiceToken?: string, freshContext?: boolean) => Promise<ChatReply>, resetContext: () => void, now = Date.now) {
   let sequence = 0;
   let generation = 0;
   const listeners = new Set<() => void>();
-  const initial = (): ChatState => ({ messages: [{ id: "welcome", role: "assistant", text: "Hi! Ask about products or delivery, or use View orders to check your purchases." }], pending: false, error: "", retryAt: 0 });
+  const initial = (): ChatState => ({ messages: [{ id: "welcome", role: "assistant", text: "Hi! Ask about products, delivery, or orders." }], pending: false, error: "", retryAt: 0 });
   let state = initial();
   function publish(next: ChatState) { state = next; listeners.forEach((listener) => listener()); }
   return {
@@ -22,7 +22,7 @@ export function createChatState(send: (text: string, choiceToken?: string) => Pr
     restore(messages: ChatMessage[]) { generation++; const clean = messages.slice(-59).filter((message) => (message.role === "assistant" || message.role === "user") && typeof message.text === "string").map((message, index) => ({ ...message, id: "restored-" + index, status: message.role === "user" ? (message.status === "failed" ? "failed" as const : "sent" as const) : undefined })); publish({ ...state, messages: clean.length ? clean : initial().messages, pending: false, error: "", retryAt: 0 }); },
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     reset() { generation++; resetContext(); publish(initial()); },
-    async send(text: string, retryId?: string, choiceToken?: string) {
+    async send(text: string, retryId?: string, choiceToken?: string, freshContext = false) {
       text = text.trim();
       if (!text || state.pending || now() < state.retryAt) return false;
       const previous = retryId ? state.messages.find((message) => message.id === retryId && message.status === "failed") : undefined;
@@ -35,12 +35,12 @@ export function createChatState(send: (text: string, choiceToken?: string) => Pr
         : previous ? state.messages.map((row) => row.id === id ? message : row) : [...state.messages, message];
       publish({ ...state, pending: true, error: "", messages: pendingMessages });
       try {
-        const reply = await send(message.text, choiceToken);
+        const reply = await send(message.text, choiceToken, freshContext);
         if (owner !== generation) return false;
         if (!reply || typeof reply.message !== "string" || !reply.message.trim()) throw new Error("Support returned an unexpected reply. Please try again.");
-        const sentMessage = { ...message, status: "sent" as const };
+        const sentMessage = { ...message, status: "sent" as const, retain: reply.retain_in_browser === true };
         const sentMessages = choiceToken ? [...state.messages, sentMessage] : state.messages.map((row) => row.id === id ? sentMessage : row);
-        publish({ messages: [...sentMessages, { id: `message-${++sequence}`, role: "assistant", text: reply.message, presentation: reply.presentation, source: reply.source, language: reply.language }], pending: false, error: "", retryAt: 0 });
+        publish({ messages: [...sentMessages, { id: `message-${++sequence}`, role: "assistant", text: reply.message, presentation: reply.presentation, source: reply.source, language: reply.language, retain: sentMessage.retain }], pending: false, error: reply.context_status === "stale" ? "The earlier chat context changed. Include the product, branch, or order reference if you need to continue it." : "", retryAt: 0 });
         return true;
       } catch (error) {
         if (owner !== generation) return false;

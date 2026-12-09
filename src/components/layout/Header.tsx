@@ -61,8 +61,8 @@ export function Header({ cartCount = 0, onCartPress, onNotificationPress, onSear
           className="min-h-12 flex-row items-center gap-2 bg-secondary border border-border rounded-lg px-3 py-2.5"
           style={({ pressed }) => ({ opacity: searchDisabled ? 0.5 : pressed ? 0.82 : 1 })}
         >
-          <Ionicons name="search-outline" size={16} color={colors.muted} />
-          <Text className="text-muted-foreground text-sm">
+          <Ionicons name="search-outline" size={20} color={colors.icon} />
+          <Text className="flex-1 text-muted-foreground text-sm">
             Search products or brands
           </Text>
         </Pressable>

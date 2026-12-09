@@ -1,7 +1,8 @@
+import { KeyboardViewport, keyboardDismissMode } from "@/components/layout/KeyboardViewport";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Modal, Pressable, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { Product } from "@/lib/data";
 import { ProductCard } from "@/components/sections/ProductCard";
@@ -55,13 +56,13 @@ export function ProductSearch({ visible, products, onClose, onSelectProduct }: P
 
   return <Modal visible={visible} animationType={reducedMotion ? "none" : "slide"} onRequestClose={close}>
     <SafeAreaView className="flex-1 bg-background">
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+      <KeyboardViewport>
         <View className="self-center w-full flex-row items-center gap-2 px-3 py-3 border-b border-border" style={{ maxWidth: MAX_CONTENT_WIDTH }}>
           <Pressable accessibilityRole="button" accessibilityLabel="Close product search" onPress={close} className="w-12 h-12 items-center justify-center"><Ionicons name="arrow-back" size={22} color={colors.icon} /></Pressable>
-          <View className="flex-1 flex-row items-center gap-2 bg-secondary rounded-lg px-3 min-h-12 border border-border">
+          <View className="flex-1 flex-row items-center gap-2 bg-secondary rounded-lg px-3 min-h-12 border border-control-border">
             <Ionicons name="search-outline" size={18} color={colors.muted} />
             <TextInput autoFocus value={query} onChangeText={setQuery} maxLength={255} placeholder="Search products or brands" placeholderTextColor={colors.muted} accessibilityLabel="Search products or brands" autoCapitalize="none" returnKeyType="search" className="flex-1 text-foreground text-base py-2" />
-            {!!query && <Pressable accessibilityRole="button" accessibilityLabel="Clear product search" onPress={() => { setQuery(""); setTerm(""); }} className="w-12 h-12 items-center justify-center"><Ionicons name="close-circle" size={20} color={colors.icon} /></Pressable>}
+            {!!query && <Pressable accessibilityRole="button" accessibilityLabel="Clear product search" onPress={() => { setQuery(""); setTerm(""); }} className="w-12 h-12 items-center justify-center"><Ionicons name="close-circle-outline" size={20} color={colors.icon} /></Pressable>}
           </View>
         </View>
         <FlashList
@@ -77,7 +78,7 @@ export function ProductSearch({ visible, products, onClose, onSelectProduct }: P
           onEndReachedThreshold={0.4}
           contentContainerStyle={{ paddingHorizontal: 10, paddingVertical: 16, width: "100%", maxWidth: MAX_CONTENT_WIDTH, alignSelf: "center" }}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
+          keyboardDismissMode={keyboardDismissMode}
           ListHeaderComponent={<View className="px-1.5 pb-4">
             <Text accessibilityLiveRegion="polite" className="text-muted-foreground text-sm">{waiting ? "Searching…" : term.length < 2 ? (query ? "Enter at least 2 characters to search the full catalog." : "Browse products or search the full catalog.") : searching ? "Loading matches…" : snapshot.complete ? snapshot.rows.length + " results for “" + term + "”" : snapshot.rows.length + " matches loaded · scroll for more"}</Text>
             {snapshot.error && term.length >= 2 && !waiting && <View className="mt-3"><Text accessibilityRole="alert" className="text-danger text-sm">{snapshot.error.message}</Text><Pressable accessibilityRole="button" onPress={() => void cache.next().catch(() => undefined)} className="min-h-12 justify-center"><Text className="text-primary-text font-semibold">Retry search</Text></Pressable></View>}
@@ -85,7 +86,7 @@ export function ProductSearch({ visible, products, onClose, onSelectProduct }: P
           ListEmptyComponent={searching ? <View className="py-12"><ActivityIndicator color={colors.primary} accessibilityLabel="Searching products" /></View> : snapshot.error ? null : <View className="items-center px-6 py-12"><Text className="text-foreground text-base font-semibold">{term.length >= 2 ? "No matching products" : "Find your next upgrade"}</Text><Text className="text-muted-foreground text-sm mt-2 text-center">Try a product name or brand.</Text></View>}
           ListFooterComponent={snapshot.loading && results.length && !waiting ? <LoadingMoreFooter /> : null}
         />
-      </KeyboardAvoidingView>
+      </KeyboardViewport>
     </SafeAreaView>
   </Modal>;
 }

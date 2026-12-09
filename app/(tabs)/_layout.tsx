@@ -8,13 +8,14 @@ export default function TabsLayout() {
   const { itemCount } = useCart();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const activeColor = colors.primary;
+  const activeColor = colors.primaryText;
   const inactiveColor = colors.muted;
 
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
+        tabBarHideOnKeyboard: true,
         tabBarActiveTintColor: activeColor,
         tabBarInactiveTintColor: inactiveColor,
         tabBarStyle: {
@@ -59,10 +60,11 @@ export default function TabsLayout() {
         name="cart"
         options={{
           title: "Cart",
+          tabBarAccessibilityLabel: itemCount > 0 ? "Cart, " + itemCount + " items" : "Cart",
           tabBarBadge: itemCount > 0 ? (itemCount > 99 ? "99+" : itemCount) : undefined,
           tabBarBadgeStyle: {
-            backgroundColor: activeColor,
-            color: "#f8fafc",
+            backgroundColor: colors.primary,
+            color: colors.primaryForeground,
             minWidth: 18,
           },
           tabBarIcon: ({ color, size, focused }) => (

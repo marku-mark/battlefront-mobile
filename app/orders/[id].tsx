@@ -1,3 +1,5 @@
+import { ScreenHeader } from "@/components/layout/ScreenHeader";
+import { FormScrollView, KeyboardViewport } from "@/components/layout/KeyboardViewport";
 import { useActiveFocusEffect } from "@/hooks/useActiveScreen";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -285,49 +287,39 @@ export default function OrderDetailScreen() {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-background">
+    <SafeAreaView edges={["left", "right", "bottom"]} className="flex-1 bg-background">
       <Modal visible={refundProofUrl !== null} animationType="fade" transparent onRequestClose={() => setRefundProofUrl(null)}>
         <View className="flex-1 items-center justify-center bg-black/80 p-5">
           <View className="w-full rounded-lg border border-border bg-background p-4" style={{ maxWidth: 600, maxHeight: "90%" }}>
-            <View className="mb-3 flex-row items-center justify-between"><Text className="text-foreground text-base font-semibold">Refund payment proof</Text><Pressable accessibilityLabel="Close payment proof" onPress={() => setRefundProofUrl(null)} className="h-10 w-10 items-center justify-center"><Ionicons name="close" size={22} color={colors.foreground} /></Pressable></View>
+            <View className="mb-3 flex-row items-center justify-between"><Text className="text-foreground text-base font-semibold">Refund payment proof</Text><Pressable accessibilityLabel="Close payment proof" onPress={() => setRefundProofUrl(null)} className="h-12 w-12 items-center justify-center"><Ionicons name="close" size={22} color={colors.foreground} /></Pressable></View>
             {refundProofUrl ? <Image source={authenticatedMediaSource(refundProofUrl)} resizeMode="contain" accessibilityLabel="Refund payment proof image" style={{ width: "100%", height: 520 }} /> : null}
           </View>
         </View>
       </Modal>
       <Modal visible={Boolean(returnDraft)} animationType="slide" transparent onRequestClose={() => setReturnDraft(null)}>
-        <View className="flex-1 justify-end bg-black/60">
-          <View className="max-h-[85%] rounded-t-3xl border-t border-border bg-background px-5 pb-8 pt-5">
+        <KeyboardViewport className="justify-end bg-black/60">
+          <FormScrollView className="rounded-t-3xl border-t border-border bg-background" style={{ maxHeight: "90%", flexShrink: 1 }} contentContainerClassName="px-5 pb-8 pt-5">
             <View className="mb-4 flex-row items-center justify-between">
               <View className="flex-1 pr-3"><Text className="text-foreground text-lg font-bold">Request a return</Text><Text className="mt-1 text-muted-foreground text-xs" numberOfLines={2}>{returnDraft?.itemName}</Text></View>
-              <Pressable accessibilityLabel="Close return request" onPress={() => setReturnDraft(null)} className="h-10 w-10 items-center justify-center"><Ionicons name="close" size={22} color={colors.foreground} /></Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel="Close return request" onPress={() => setReturnDraft(null)} className="h-12 w-12 items-center justify-center"><Ionicons name="close" size={22} color={colors.foreground} /></Pressable>
             </View>
             <Text className="text-foreground text-sm font-semibold">Quantity</Text>
             <View className="mt-2 flex-row items-center gap-3">
-              <Pressable accessibilityLabel="Decrease return quantity" disabled={returnQuantity <= 1} onPress={() => setReturnQuantity((value) => Math.max(1, value - 1))} className="h-11 w-11 items-center justify-center rounded-lg border border-border"><Ionicons name="remove" size={18} color={colors.foreground} /></Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel="Decrease return quantity" disabled={returnQuantity <= 1} onPress={() => setReturnQuantity((value) => Math.max(1, value - 1))} className="h-12 w-12 items-center justify-center rounded-lg border border-border"><Ionicons name="remove" size={18} color={colors.foreground} /></Pressable>
               <Text className="min-w-8 text-center text-foreground font-bold">{returnQuantity}</Text>
-              <Pressable accessibilityLabel="Increase return quantity" disabled={returnQuantity >= (returnDraft?.maxQuantity ?? 1)} onPress={() => setReturnQuantity((value) => Math.min(returnDraft?.maxQuantity ?? 1, value + 1))} className="h-11 w-11 items-center justify-center rounded-lg border border-border"><Ionicons name="add" size={18} color={colors.foreground} /></Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel="Increase return quantity" disabled={returnQuantity >= (returnDraft?.maxQuantity ?? 1)} onPress={() => setReturnQuantity((value) => Math.min(returnDraft?.maxQuantity ?? 1, value + 1))} className="h-12 w-12 items-center justify-center rounded-lg border border-border"><Ionicons name="add" size={18} color={colors.foreground} /></Pressable>
               <Text className="text-muted-foreground text-xs">of {returnDraft?.maxQuantity} ordered</Text>
             </View>
             <Text className="mt-5 text-foreground text-sm font-semibold">Reason</Text>
-            <ScrollView className="mt-2 max-h-44" keyboardShouldPersistTaps="handled">
+            <View className="mt-2">
               {(order.returnReasonOptions ?? []).map((option) => <Pressable key={option.value} accessibilityRole="radio" accessibilityState={{ checked: returnReason === option.value }} onPress={() => setReturnReason(option.value)} className={`mb-2 min-h-11 flex-row items-center gap-3 rounded-lg border px-3 ${returnReason === option.value ? "border-primary bg-primary/10" : "border-border"}`}><Ionicons name={returnReason === option.value ? "radio-button-on" : "radio-button-off"} size={18} color={returnReason === option.value ? colors.primary : colors.muted} /><Text className="text-foreground text-sm">{option.label}</Text></Pressable>)}
-            </ScrollView>
-            {returnReason === "other" ? <TextInput accessibilityLabel="Return reason explanation" value={returnExplanation} onChangeText={setReturnExplanation} placeholder="Explain the issue (at least five characters)" placeholderTextColor={colors.muted} multiline maxLength={2000} className="mt-2 min-h-20 rounded-lg border border-border bg-card p-3 text-foreground" /> : null}
+            </View>
+            {returnReason === "other" ? <TextInput accessibilityLabel="Return reason explanation" value={returnExplanation} onChangeText={setReturnExplanation} placeholder="Explain the issue (at least five characters)" placeholderTextColor={colors.muted} multiline submitBehavior="newline" textAlignVertical="top" maxLength={2000} className="mt-2 min-h-20 rounded-lg border border-control-border bg-card p-3 text-foreground" /> : null}
             <Pressable accessibilityRole="button" accessibilityState={{ disabled: isSubmittingReturn }} disabled={isSubmittingReturn || !returnReason} onPress={() => void submitReturn()} className="mt-4 min-h-12 items-center justify-center rounded-lg bg-primary" style={{ opacity: isSubmittingReturn || !returnReason ? 0.6 : 1 }}><Text className="text-primary-foreground font-bold">{isSubmittingReturn ? "Submitting..." : "Submit return request"}</Text></Pressable>
-          </View>
-        </View>
+          </FormScrollView>
+        </KeyboardViewport>
       </Modal>
-      <View className="flex-row items-center px-4 py-3 border-b border-border">
-        <Pressable
-          accessibilityLabel="Go back to orders"
-          onPress={() => router.back()}
-          hitSlop={10}
-          className="w-9 h-9 items-center justify-center"
-        >
-          <Ionicons name="arrow-back" size={22} color="#f8fafc" />
-        </Pressable>
-        <Text className="text-foreground text-lg font-semibold ml-2">Order details</Text>
-      </View>
+      <ScreenHeader title="Order details" onBack={() => router.back()} />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
         {loadError && <Text className="text-danger text-sm mb-3">Could not refresh this order. Showing saved details.</Text>}
@@ -421,7 +413,7 @@ export default function OrderDetailScreen() {
             <Text className="text-muted-foreground text-xs">Tracking reference</Text>
             <View className="mt-1 flex-row items-center gap-2">
               <Text selectable className="flex-1 text-foreground text-sm font-semibold">{order.shipment.tracking_reference}</Text>
-              <Pressable accessibilityRole="button" accessibilityLabel="Copy tracking number" accessibilityState={{ disabled: isCopyingTrackingReference }} disabled={isCopyingTrackingReference} onPress={() => void copyTrackingReference(order.shipment!.tracking_reference!)} className="min-h-10 flex-row items-center gap-2 rounded-lg border border-border bg-secondary px-3" style={({ pressed }) => ({ opacity: isCopyingTrackingReference ? 0.6 : pressed ? 0.7 : 1 })}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Copy tracking number" accessibilityState={{ disabled: isCopyingTrackingReference }} disabled={isCopyingTrackingReference} onPress={() => void copyTrackingReference(order.shipment!.tracking_reference!)} className="min-h-12 flex-row items-center gap-2 rounded-lg border border-control-border bg-secondary px-3" style={({ pressed }) => ({ opacity: isCopyingTrackingReference ? 0.6 : pressed ? 0.7 : 1 })}>
                 {isCopyingTrackingReference ? <ActivityIndicator size="small" color={colors.foreground} /> : <Ionicons name="copy-outline" size={16} color={colors.foreground} />}
                 <Text className="text-foreground text-xs font-semibold">{isCopyingTrackingReference ? "Copying" : "Copy"}</Text>
               </Pressable>

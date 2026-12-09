@@ -1,7 +1,8 @@
+import { FormScrollView, KeyboardViewport } from "@/components/layout/KeyboardViewport";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { AccessibilityInfo, Linking, Modal, Pressable, Text, TextInput, View, type TextInputInstance } from "react-native";
 import Animated, { SlideInDown, SlideOutUp } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useCartActions } from "@/hooks/useCart";
@@ -23,7 +24,10 @@ export function MockSignInSheet({
 }: MockSignInSheetProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { isDark, reducedMotion } = useTheme();
+  const { colors, reducedMotion } = useTheme();
+  const emailInput = useRef<TextInputInstance>(null);
+  const passwordInput = useRef<TextInputInstance>(null);
+  const confirmationInput = useRef<TextInputInstance>(null);
   const { showToast } = useToast();
   const { signIn, signUp, verification, clearVerification, confirmEmail, resendEmail } = useSession();
   const [code, setCode] = useState("");
@@ -113,12 +117,8 @@ export function MockSignInSheet({
   }
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={closeSheet}>
-      <KeyboardAvoidingView
-        behavior="padding"
-        style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.5)" }}
-        keyboardVerticalOffset={0}
-      >
+    <Modal visible={visible} animationType={reducedMotion ? "none" : "slide"} transparent onRequestClose={closeSheet}>
+      <KeyboardViewport style={{ justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.5)" }}>
         {loginFailureToast && <Animated.View entering={reducedMotion ? undefined : SlideInDown.duration(220)} exiting={reducedMotion ? undefined : SlideOutUp.duration(180)} className="absolute left-4 right-4 z-50" style={{ top: insets.top + 8, elevation: 30 }}>
           <Pressable
             accessibilityRole="button"
@@ -131,57 +131,61 @@ export function MockSignInSheet({
             <Text className="flex-1 text-foreground text-sm font-semibold">Login failed. Check your credentials.</Text>
           </Pressable>
         </Animated.View>}
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          automaticallyAdjustKeyboardInsets={Platform.OS === "ios"}
+        <FormScrollView
           className="bg-background rounded-t-3xl border-t border-border"
           style={{ maxHeight: "90%", flexShrink: 1 }}
           contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 32 }}
         >
-          <View className="flex-row items-center justify-between">
-            <View>
+          <View className="flex-row items-start justify-between gap-3">
+            <View className="flex-1">
               <Text className="text-foreground text-xl font-bold">{verification ? "Verify email" : isRegistering ? "Create account" : "Sign in"}</Text>
               <Text className="text-muted-foreground text-xs mt-1">{verification ? `Enter the code sent to ${verification.masked_email}.` : isRegistering ? "Create your Battlefront customer account." : message}</Text>
             </View>
-            <Pressable accessibilityLabel="Close account form" disabled={isSubmitting} onPress={closeSheet} hitSlop={8} className="w-9 h-9 items-center justify-center">
-              <Ionicons name="close" size={22} color={isDark ? "#f8fafc" : "#30343b"} />
+            <Pressable accessibilityRole="button" accessibilityLabel="Close account form" disabled={isSubmitting} onPress={closeSheet} className="w-12 h-12 items-center justify-center">
+              <Ionicons name="close" size={22} color={colors.foreground} />
             </Pressable>
           </View>
-          {isRegistering && <TextInput accessibilityLabel="Customer name" value={name} onChangeText={setName} placeholder="Full name" editable={!isSubmitting} autoComplete="name" className="bg-secondary border border-border rounded-lg px-3 h-12 text-foreground text-sm mt-6" />}
+          {isRegistering && <TextInput accessibilityLabel="Customer name" value={name} onChangeText={setName} placeholder="Full name" editable={!isSubmitting} autoComplete="name" returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => emailInput.current?.focus()} className="bg-secondary border border-border rounded-lg px-3 h-12 text-foreground text-sm mt-6" />}
           <View style={verification ? { display: "none" } : undefined}>
           <TextInput
+            ref={emailInput}
             accessibilityLabel="Customer email"
+            autoComplete="email"
             value={email}
             editable={!isSubmitting}
             onChangeText={setEmail}
             placeholder="Email address"
-            placeholderTextColor="#94a3b8"
+            placeholderTextColor={colors.muted}
             keyboardType="email-address"
             autoCapitalize="none"
             autoCorrect={false}
             returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => passwordInput.current?.focus()}
             className="bg-secondary border border-border rounded-lg px-3 h-12 text-foreground text-sm mt-6"
           />
           <TextInput
+            ref={passwordInput}
             accessibilityLabel="Customer password"
+            autoComplete={isRegistering ? "new-password" : "current-password"}
             value={password}
             editable={!isSubmitting}
             onChangeText={setPassword}
             placeholder="Password"
-            placeholderTextColor="#94a3b8"
+            placeholderTextColor={colors.muted}
             secureTextEntry
             autoCapitalize="none"
             autoCorrect={false}
-            returnKeyType="go"
-            onSubmitEditing={() => void handleSignIn()}
+            returnKeyType={isRegistering ? "next" : "go"}
+            submitBehavior={isRegistering ? "submit" : "blurAndSubmit"}
+            onSubmitEditing={() => { if (isRegistering) confirmationInput.current?.focus(); else void handleSignIn(); }}
             className="bg-secondary border border-border rounded-lg px-3 h-12 text-foreground text-sm mt-3"
           />
           {!isRegistering ? <Pressable accessibilityRole="button" disabled={isSubmitting} onPress={() => {
             if (!email.trim()) { setError("Enter your email address first."); return; }
             void (async () => { try { await Linking.openURL(passwordResetUrl(email)); } catch { setError("Could not open password recovery. Please try again."); } })();
           }} className="self-end py-2"><Text className="text-primary-text text-xs font-semibold">Forgot password?</Text></Pressable> : null}
-          {isRegistering && <TextInput accessibilityLabel="Confirm password" value={passwordConfirmation} onChangeText={setPasswordConfirmation} placeholder="Confirm password" secureTextEntry autoCapitalize="none" editable={!isSubmitting} className="bg-secondary border border-border rounded-lg px-3 h-12 text-foreground text-sm mt-3" />}
+          {isRegistering && <TextInput ref={confirmationInput} accessibilityLabel="Confirm password" autoComplete="new-password" returnKeyType="go" onSubmitEditing={() => void handleSignIn()} value={passwordConfirmation} onChangeText={setPasswordConfirmation} placeholder="Confirm password" secureTextEntry autoCapitalize="none" editable={!isSubmitting} className="bg-secondary border border-border rounded-lg px-3 h-12 text-foreground text-sm mt-3" />}
           </View>
           {verification && <View className="mt-5">
             <TextInput accessibilityLabel="Email verification code" value={code} onChangeText={(value) => setCode(value.replace(/\D/g, "").slice(0, 6))} keyboardType="number-pad" autoComplete="one-time-code" maxLength={6} editable={!isSubmitting} placeholder="Six-digit code" className="bg-secondary border border-border rounded-lg px-3 h-12 text-foreground" />
@@ -205,8 +209,8 @@ export function MockSignInSheet({
           <Pressable onPress={closeSheet} className="items-center py-3">
             <Text className="text-muted-foreground text-xs font-semibold">Continue as guest</Text>
           </Pressable>
-        </ScrollView>
-      </KeyboardAvoidingView>
+        </FormScrollView>
+      </KeyboardViewport>
     </Modal>
   );
 }

@@ -1,3 +1,4 @@
+import { FormScrollView, KeyboardViewport } from "@/components/layout/KeyboardViewport";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import { ActivityIndicator, Modal, Pressable, ScrollView, Switch, Text, TextInput, View, useWindowDimensions } from "react-native";
@@ -426,10 +427,10 @@ export default function AccountScreen() {
 
 
       <Modal visible={selectedUtility !== null} animationType="fade" transparent onRequestClose={() => setSelectedUtility(null)}>
-        <View className="flex-1 items-center justify-center px-6 bg-black/50">
+        <KeyboardViewport className="items-center justify-center px-4 bg-black/50">
           <View className="w-full self-center bg-background border border-border rounded-lg p-5" style={{ maxWidth: 560, maxHeight: "90%" }}>
             <Text className="text-foreground text-lg font-bold">{selectedUtility}</Text>
-            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} className="mt-3" contentContainerStyle={{ paddingBottom: 4 }}>
+            <FormScrollView showsVerticalScrollIndicator={false} className="mt-3" style={{ flexShrink: 1 }} contentContainerStyle={{ paddingBottom: 4 }}>
             {selectedUtility === "Delivery addresses" ? (
               <View className="mt-3 gap-3">
                 <Text className="text-muted-foreground text-xs">Your default address syncs with Battlefront and pre-fills delivery checkout. Additional addresses stay on this device.</Text>
@@ -456,8 +457,7 @@ export default function AccountScreen() {
                         accessibilityLabel={`Remove ${address.label} address from this device`}
                         disabled={isSavingAddress}
                         onPress={() => void removeSavedAddress(address.id)}
-                        hitSlop={8}
-                        className="h-10 w-10 items-center justify-center"
+                        className="h-12 w-12 items-center justify-center"
                       >
                         <Ionicons name="trash-outline" size={17} color={colors.muted} />
                       </Pressable>
@@ -475,7 +475,7 @@ export default function AccountScreen() {
                       onChangeText={setNewAddressLabel}
                       placeholder="Label (Home, Work)"
                       placeholderTextColor={colors.muted}
-                      className="mt-3 h-11 rounded-lg border border-border bg-background px-3 text-foreground text-sm"
+                      className="mt-3 h-11 rounded-lg border border-control-border bg-background px-3 text-foreground text-sm"
                     />
                     <TextInput
                       accessibilityLabel="Address recipient"
@@ -483,7 +483,7 @@ export default function AccountScreen() {
                       onChangeText={setNewAddressRecipient}
                       placeholder="Recipient name"
                       placeholderTextColor={colors.muted}
-                      className="mt-2 h-11 rounded-lg border border-border bg-background px-3 text-foreground text-sm"
+                      className="mt-2 min-h-12 rounded-lg border border-control-border bg-background px-3 text-foreground text-sm"
                     />
                     <TextInput
                       accessibilityLabel="Address phone number"
@@ -492,7 +492,7 @@ export default function AccountScreen() {
                       placeholder="Phone number"
                       placeholderTextColor={colors.muted}
                       keyboardType="phone-pad"
-                      className="mt-2 h-11 rounded-lg border border-border bg-background px-3 text-foreground text-sm"
+                      className="mt-2 h-11 rounded-lg border border-control-border bg-background px-3 text-foreground text-sm"
                     />
                     <DeliveryAddressFields value={newAddress} locations={locations} onLocation={(city) => setLocations((rows) => [...rows.filter((row) => row.code !== city.code), city])} onChange={setNewAddress} disabled={isSavingAddress} />
                     <View className="mt-3 flex-row gap-2">
@@ -537,12 +537,12 @@ export default function AccountScreen() {
               <View className="mt-3 rounded-lg border border-border bg-card p-3">
                 {isProfileLoading ? <ActivityIndicator /> : <>
                   <Text className="text-foreground text-sm font-semibold">Name</Text>
-                  <TextInput accessibilityLabel="Profile name" value={profileName} onChangeText={setProfileName} editable={!isSavingProfile} maxLength={255} className="mt-2 h-11 rounded-lg border border-border bg-secondary px-3 text-foreground text-sm" />
+                  <TextInput accessibilityLabel="Profile name" value={profileName} onChangeText={setProfileName} editable={!isSavingProfile} autoComplete="name" returnKeyType="done" maxLength={255} className="mt-2 h-11 rounded-lg border border-control-border bg-secondary px-3 text-foreground text-sm" />
                   <Text className="text-foreground text-sm font-semibold mt-4">Email address</Text>
                   <Text selectable className="mt-2 text-foreground">{profileEmail}</Text>
                   <Text className="mt-1 text-muted-foreground text-xs">Your account email cannot be changed.</Text>
                   <Text className="mt-4 text-foreground text-sm font-semibold">Default contact number</Text>
-                  <TextInput accessibilityLabel="Default contact number" value={profilePhone} onChangeText={setProfilePhone} editable={!isSavingProfile} keyboardType="phone-pad" maxLength={30} className="mt-2 h-12 rounded-lg border border-border px-3 text-foreground" />
+                  <TextInput accessibilityLabel="Default contact number" value={profilePhone} onChangeText={setProfilePhone} editable={!isSavingProfile} keyboardType="phone-pad" autoComplete="tel" returnKeyType="done" maxLength={30} className="mt-2 h-12 rounded-lg border border-control-border px-3 text-foreground" />
                   <Text className="text-foreground text-sm font-semibold mt-4">Default delivery address</Text>
                   <Text className="mt-2 text-foreground text-sm">{profileAddress || "No default address selected."}</Text>
                   <Pressable onPress={() => void openSavedAddresses()} className="mt-2 rounded-lg border border-border bg-secondary px-3 py-3"><Text className="text-primary-text text-sm font-semibold">Manage delivery addresses</Text></Pressable>
@@ -572,9 +572,9 @@ export default function AccountScreen() {
             <Pressable onPress={() => setSelectedUtility(null)} className="bg-primary rounded-lg items-center py-3 mt-5">
               <Text className="text-primary-foreground text-sm font-semibold">Close</Text>
             </Pressable>
-            </ScrollView>
+            </FormScrollView>
           </View>
-        </View>
+        </KeyboardViewport>
       </Modal>
     </SafeAreaView>
   );

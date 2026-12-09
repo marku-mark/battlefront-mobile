@@ -52,13 +52,11 @@ function useChatValue() {
         if (!active) return;
         if (saved) {
           store.restore(saved.messages);
-          setDraft(saved.draft);
           setExpiresAt(saved.expiresAt);
           restoreChatbotContext(saved.contextToken);
-          if (saved.messages.some((message) => message.status === "failed")) store.setError("Your previous question was interrupted. Retry it when you are ready.");
         } else {
           await AsyncStorage.removeItem(transcriptKey(identity));
-          restoreChatbotContext(null);
+          if (active) restoreChatbotContext(null);
         }
       } catch {
         if (active) { store.reset(); restoreChatbotContext(null); }
@@ -73,15 +71,14 @@ function useChatValue() {
   useEffect(() => {
     if (!identity || hydratedIdentity !== identity) return;
     if (skipPersistenceFor.current === identity) { skipPersistenceFor.current = null; return; }
-    if (state.messages.length <= 1 && !draft.trim()) {
-      setExpiresAt(0);
+    if (state.messages.length <= 1) {
       void AsyncStorage.removeItem(transcriptKey(identity)).catch(() => undefined);
       return;
     }
-    const raw = writeChatTranscript(identity, state.messages, draft, getChatbotContext(), expiresAt || Date.now() + transcriptLifetime);
+    const raw = writeChatTranscript(identity, state.messages, getChatbotContext(), expiresAt || Date.now() + transcriptLifetime);
     if (raw) void AsyncStorage.setItem(transcriptKey(identity), raw).catch(() => undefined);
     else void AsyncStorage.removeItem(transcriptKey(identity)).catch(() => undefined);
-  }, [state, draft, identity, hydratedIdentity, expiresAt]);
+  }, [state.messages, identity, hydratedIdentity, expiresAt]);
 
   useEffect(() => {
     if (!expiresAt) return;
@@ -100,6 +97,11 @@ function useChatValue() {
       if (restoreFocus && opener.current) focusTimer.current = setTimeout(() => { if (opener.current) AccessibilityInfo.setAccessibilityFocus(opener.current); }, 400);
     },
     send: (text: string, retryId?: string) => { setExpiresAt(Date.now() + transcriptLifetime); return store.send(text, retryId); },
+    sendQuickQuestion: async (text: string) => {
+      const sent = await store.send(text, undefined, undefined, true);
+      if (sent) setExpiresAt(Date.now() + transcriptLifetime);
+      return sent;
+    },
     sendChoice: async (text: string, choiceToken: string) => {
       if (await store.send(text, undefined, choiceToken)) setExpiresAt(Date.now() + transcriptLifetime);
     },
