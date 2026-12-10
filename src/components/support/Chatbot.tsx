@@ -37,20 +37,40 @@ export function Chatbot() {
   const nearBottom = useRef(true);
   const scrollOffset = useRef(0);
   const navigating = useRef(false);
-  const pendingProduct = useRef<string | null>(null);
-  const openPendingProduct = useCallback(() => {
-    const id = pendingProduct.current;
-    if (id === null) return;
-    pendingProduct.current = null;
-    router.push({ pathname: "/product/[id]", params: { id } });
+  const pendingDestination = useRef<ReturnType<typeof resolveChatAction>>(null);
+  const openPendingDestination = useCallback(() => {
+    const destination = pendingDestination.current;
+    if (destination === null) return;
+    pendingDestination.current = null;
+
+    switch (destination.kind) {
+      case "product":
+        router.push({ pathname: "/product/[id]", params: { id: destination.id } });
+        break;
+      case "catalog":
+        router.push({ pathname: "/(tabs)/categories", params: destination.query ? { query: destination.query } : {} });
+        break;
+      case "branches":
+        router.push("/store-locator");
+        break;
+      case "orders":
+        router.push("/orders");
+        break;
+      case "builder":
+        router.push("/(tabs)/builder");
+        break;
+      case "login":
+        router.push("/(tabs)/account");
+        break;
+    }
   }, [router]);
   useEffect(() => {
     if (visible) {
       navigating.current = false;
     } else if (Platform.OS !== "ios") {
-      openPendingProduct();
+      openPendingDestination();
     }
-  }, [visible, openPendingProduct]);
+  }, [visible, openPendingDestination]);
   const viewport = useKeyboardViewport(visible);
   const { compactHeight, ...panelStyle } = getChatPanelLayout({
     width, windowHeight: height, viewportHeight: viewport.height, overlap: viewport.overlap, keyboardOpen: viewport.keyboardOpen, ...insets,
@@ -115,19 +135,9 @@ export function Chatbot() {
     const destination = resolveChatAction(action);
     if (!destination || navigating.current) return;
     navigating.current = true;
-    if (destination.kind === "product") {
-      pendingProduct.current = destination.id;
-      Keyboard.dismiss();
-      close(false);
-      return;
-    }
+    pendingDestination.current = destination;
     Keyboard.dismiss();
     close(false);
-    if (destination.kind === "catalog") router.push({ pathname: "/(tabs)/categories", params: destination.query ? { query: destination.query } : {} });
-    else if (destination.kind === "branches") router.push("/store-locator");
-    else if (destination.kind === "orders") router.push("/orders");
-    else if (destination.kind === "builder") router.push("/(tabs)/builder");
-    else if (destination.kind === "login") router.push("/(tabs)/account");
   }
   function productAction(action: ChatAction, index: number) {
     return <Pressable key={index} accessibilityRole="link" accessibilityLabel={"Open " + action.label} onPress={() => openAction(action)} className="min-h-12 justify-center">
@@ -140,7 +150,7 @@ export function Chatbot() {
       animationType={reducedMotion ? "none" : "slide"}
       transparent
       onRequestClose={onClose}
-      onDismiss={openPendingProduct}
+      onDismiss={openPendingDestination}
       onShow={() => {
         if (nearBottom.current) listRef.current?.scrollToEnd({ animated: false });
         else listRef.current?.scrollToOffset({ animated: false, offset: scrollOffset.current });
