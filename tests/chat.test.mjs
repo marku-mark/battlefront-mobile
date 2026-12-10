@@ -10,14 +10,31 @@ const reply = message => ({ message, context_token: null, language: "en" });
 
 test("chat serializes rapid sends and preserves a single transcript", async () => {
   const response = deferred(); let calls = 0;
-  const store = createChatState(() => { calls++; return response.promise; }, () => {});
+  const store = createChatState(() => { calls++; return response.promise; }, () => {}, () => 1234);
   const first = store.send("GPU advice");
   assert.equal(await store.send("GPU advice"), false);
+  assert.equal(store.snapshot().pending, true);
+  assert.equal(store.snapshot().replyStartedAt, 1234);
   assert.equal(store.snapshot().messages[1].status, "sending");
   response.resolve(reply("What is your budget?")); await first;
   assert.equal(calls, 1);
   assert.equal(store.snapshot().messages.length, 3);
+  assert.equal(store.snapshot().pending, false);
+  assert.equal(store.snapshot().replyStartedAt, null);
   assert.equal(store.snapshot().messages[1].status, "sent");
+});
+
+test("waiting ends when the network request times out", async () => {
+  const response = deferred();
+  const store = createChatState(() => response.promise, () => {});
+  const request = store.send("Where is my order?");
+  assert.equal(store.snapshot().pending, true);
+
+  response.reject(new Error("The server took too long to respond. Please try again."));
+  assert.equal(await request, false);
+  assert.equal(store.snapshot().pending, false);
+  assert.equal(store.snapshot().replyStartedAt, null);
+  assert.equal(store.snapshot().messages.at(-1).status, "failed");
 });
 
 test("retry keeps the failed message in place and honors server cooldown", async () => {

@@ -1,3 +1,4 @@
+import { ScreenNotice } from "@/components/layout/ScreenNotice";
 import { LoadingState } from "@/components/layout/LoadingState";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
@@ -158,8 +159,16 @@ export default function NotificationsScreen() {
     {error && <Pressable accessibilityRole="button" accessibilityLabel={`${error}. Tap to retry.`} onPress={() => void loadFirst(true)} className="mx-4 mt-3 rounded-lg border border-primary/40 bg-primary/10 p-3" style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}><Text className="text-foreground text-xs">{error} Tap to retry.</Text></Pressable>}
     {isLoading && rows.length === 0 ? <LoadingState label="Loading updates..." /> : <SectionList
       sections={sections} keyExtractor={(item) => item.id} refreshing={isRefreshing} onRefresh={() => void loadFirst(true)} onEndReached={() => void loadMore()} onEndReachedThreshold={0.4}
-      contentContainerStyle={{ padding: layout.horizontalPadding, paddingBottom: 28, width: "100%", maxWidth: 760, alignSelf: "center", flexGrow: 1 }}
-      ListEmptyComponent={<View className="flex-1 items-center justify-center px-6"><View className="w-20 h-20 rounded-full bg-secondary border border-border items-center justify-center"><Ionicons name={error ? "cloud-offline-outline" : "notifications-off-outline"} size={34} color={isDark ? "#9ca3af" : "#68717e"} /></View><Text className="text-foreground text-lg font-semibold mt-5">{owner === null ? "Sign in for updates" : error ? "Notifications unavailable" : "No notifications yet"}</Text><Text className="mt-2 text-center text-muted-foreground text-sm leading-5">{owner === null ? "Order and delivery updates appear here after you sign in." : error ? "Check your connection and try again." : "Payment and delivery updates will appear here."}</Text>{owner === null ? <Pressable accessibilityRole="button" onPress={() => router.push("/account")} className="mt-5 min-h-11 justify-center rounded-lg bg-primary px-5"><Text className="text-primary-foreground text-sm font-semibold">Go to account</Text></Pressable> : null}</View>}
+      contentContainerStyle={{ padding: layout.horizontalPadding, paddingBottom: 76, width: "100%", maxWidth: 760, alignSelf: "center", flexGrow: 1 }}
+      ListEmptyComponent={
+        <ScreenNotice
+          icon={error ? "cloud-offline-outline" : "notifications-off-outline"}
+          title={owner === null ? "Sign in for updates" : error ? "Notifications unavailable" : "No notifications yet"}
+          message={owner === null ? "Order and delivery updates appear here after you sign in." : error ? "Check your connection and try again." : "Payment and delivery updates will appear here."}
+          actionLabel={owner === null ? "Go to account" : undefined}
+          onAction={owner === null ? () => router.navigate("/account") : undefined}
+        />
+      }
       ListFooterComponent={isLoadingMore ? <ActivityIndicator color="#ef1b1b" /> : undefined}
       renderSectionHeader={({ section }) => <Text accessibilityRole="header" className="bg-background pb-1 pt-5 text-muted-foreground text-xs font-bold uppercase tracking-wide">{section.title}</Text>}
       renderItem={({ item }) => <NotificationEntry item={item} disabled={readingId !== null || isMarkingAll} onPress={() => void openNotification(item)} />}

@@ -1,3 +1,4 @@
+import { getProductStock } from "@/lib/productCatalog";
 import { ScreenHeader } from "@/components/layout/ScreenHeader";
 import { FormScrollView, KeyboardViewport } from "@/components/layout/KeyboardViewport";
 import { useActiveFocusEffect } from "@/hooks/useActiveScreen";
@@ -94,7 +95,7 @@ export default function CompareScreen() {
         </View>
       ) : (
         <KeyboardViewport>
-          <FormScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 32 }}>
+          <FormScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 76 }}>
             <View className="px-4 pt-4">
               <View className="flex-row items-center rounded-lg border border-control-border bg-secondary px-3">
                 <Ionicons name="search-outline" size={18} color={colors.muted} />
@@ -166,7 +167,7 @@ export default function CompareScreen() {
                   <CompareRow label="Category" values={selectedProducts.map(categoryName)} />
                   <CompareRow label="Rating" values={selectedProducts.map((product) => product.rating && product.rating > 0 && product.reviewCount && product.reviewCount > 0 ? `${product.rating.toFixed(1)} / 5` : "No ratings yet")} />
                   <CompareRow label="Reviews" values={selectedProducts.map((product) => `${product.reviewCount && product.reviewCount > 0 ? product.reviewCount : 0}`)} />
-                  <CompareRow label="Availability" values={selectedProducts.map((product) => product.stockQuantity === 0 ? "Out of stock" : product.stockQuantity === undefined ? "Available" : `${product.stockQuantity} in stock`)} />
+                  <CompareRow label="Availability" values={selectedProducts.map((product) => getProductStock(product).statusLabel)} />
                   <CompareRow label="Options" values={selectedProducts.map((product) => product.variants?.join(", ") || "Standard")} />
                 </View>
               </ScrollView>

@@ -17,6 +17,7 @@ test("first products render before a slow second page; all consumers share reque
   const first = cache.first();
   const full = cache.all();
   assert.deepEqual(await first, ["first"]);
+  assert.equal(cache.snapshot().total, 2);
   assert.equal(cache.snapshot().loading, true);
   assert.deepEqual(await cache.first(), ["first"]);
   finishSecond(page(["second"], 2, 2));

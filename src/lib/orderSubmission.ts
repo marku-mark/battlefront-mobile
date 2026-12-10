@@ -1,5 +1,8 @@
 export type PaymentProof = { uri: string; name: string; type: string };
-export type OrderInput = { cart_item_ids: number[]; recipient_name: string; contact_number: string; fulfillment_method: string; payment_method: string; hosted_payment_method?: string; payment_channel?: string; checkout_submission_key?: string; delivery_destination?: string; delivery_region_code?: string; delivery_province_code?: string | null; delivery_city_code?: string; delivery_barangay_code?: string; delivery_address_details?: string; delivery_address?: string; payment_proof?: PaymentProof };
+type OrderSelection =
+  | { cart_item_ids: number[]; direct_purchase_key?: never }
+  | { direct_purchase_key: string; cart_item_ids?: never };
+export type OrderInput = OrderSelection & { recipient_name: string; contact_number: string; fulfillment_method: string; payment_method: string; hosted_payment_method?: string; payment_channel?: string; checkout_submission_key?: string; delivery_destination?: string; delivery_region_code?: string; delivery_province_code?: string | null; delivery_city_code?: string; delivery_barangay_code?: string; delivery_address_details?: string; delivery_address?: string; payment_proof?: PaymentProof };
 type Request = <T>(path: string, options?: RequestInit) => Promise<T>;
 type NativeProofFile = { bytes: () => Promise<Uint8Array> };
 type Placed<T> = { data: T; payment?: { redirect_url?: string; status?: string } };

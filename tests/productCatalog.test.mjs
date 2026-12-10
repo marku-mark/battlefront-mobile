@@ -15,7 +15,7 @@ test("mobile details preserve the server description, category, price, and stock
   assert.equal(facts.description, product.description);
   assert.equal(facts.availability, "Low stock");
   assert.equal(mapped.stockQuantity, 5);
-  assert.deepEqual(facts.specifications, [["Category", "RAM / Memory"], ["Availability", "Low stock"], ["Available quantity", "5"], ["Brand", "Kingston"]]);
+  assert.deepEqual(facts.specifications, [["Category", "RAM / Memory"], ["Availability", "Low stock"], ["Brand", "Kingston"]]);
 });
 
 test("missing descriptions and inventory do not invent product facts or availability", () => {

@@ -68,7 +68,7 @@ export default function RecommendationsScreen() {
 
   return <SafeAreaView edges={["left", "right", "bottom"]} className="flex-1 bg-background">
     <ScreenHeader title="Product recommendations" onBack={() => router.back()} />
-    <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
+    <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 76, width: "100%", maxWidth: 760, alignSelf: "center" }}>
       {loading && recommendations.length === 0 && <View className="py-10"><LoadingState label="Loading recommendations..." /></View>}
       {error ? <ScreenNotice icon="cloud-offline-outline" title="Could not load recommendations" message={error} actionLabel="Try again" onAction={() => void loadRecommendations(isScreenActive)} /> : null}
       {!loading && !error && recommendations.length === 0 && <ScreenNotice icon="sparkles-outline" title="No recommendations yet" />}

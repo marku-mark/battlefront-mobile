@@ -1,3 +1,4 @@
+import { ScreenNotice } from "@/components/layout/ScreenNotice";
 import { ScreenHeader } from "@/components/layout/ScreenHeader";
 import { useActiveFocusEffect, useScreenActive } from "@/hooks/useActiveScreen";
 import { useSession } from "@/hooks/useSession";
@@ -54,17 +55,17 @@ export default function OrdersScreen() {
     <SafeAreaView edges={["left", "right", "bottom"]} className="flex-1 bg-background">
       <ScreenHeader title="My orders" onBack={() => router.back()} />
 
-      <FlatList refreshing={refreshing} onRefresh={() => void refresh()} onEndReached={loadMore} onEndReachedThreshold={0.4} data={owner !== null && loadedOwner === owner ? orders : []} keyExtractor={(order) => order.id} initialNumToRender={8} maxToRenderPerBatch={6} windowSize={5} showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16, paddingBottom: 32 }} ListHeaderComponent={owner !== null && orders.length > 0 ? <Text className="mb-4 text-muted-foreground text-sm">Your purchases, payment updates, and delivery progress</Text> : undefined} renderItem={({ item: order }) => (
+      <FlatList refreshing={refreshing} onRefresh={() => void refresh()} onEndReached={loadMore} onEndReachedThreshold={0.4} data={owner !== null && loadedOwner === owner ? orders : []} keyExtractor={(order) => order.id} initialNumToRender={8} maxToRenderPerBatch={6} windowSize={5} showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16, paddingBottom: 76, width: "100%", maxWidth: 760, alignSelf: "center" }} renderItem={({ item: order }) => (
           <Pressable
             key={order.id}
             accessibilityRole="button"
             className="mb-4 rounded-lg border border-border bg-card p-4"
             onPress={() => router.push({ pathname: "/orders/[id]", params: { id: order.id } })}
           >
-            <View className="flex-row items-center justify-between">
+            <View className="flex-row flex-wrap items-center justify-between gap-2">
               <Text className="text-foreground text-sm font-bold">{order.reference}</Text>
               <View className="rounded-full bg-primary/10 px-2 py-1">
-                <Text className="text-primary-text text-xs font-bold uppercase tracking-[0.08em]">{order.status}</Text>
+                <Text className="text-primary-text text-sm font-semibold">{order.status}</Text>
               </View>
             </View>
 
@@ -80,14 +81,15 @@ export default function OrdersScreen() {
         )} ListFooterComponent={<View>
         {error && <View><Text className="py-4 text-center text-primary-text">{error}</Text><Pressable disabled={loading} onPress={() => void (orders.length ? loadNextOrdersPage() : getOrders(true)).catch(() => undefined)} className="min-h-12 justify-center"><Text className="text-primary-text text-center">Retry loading orders</Text></Pressable></View>}
         {loading && <Text className="py-4 text-center text-muted-foreground">Loading orders…</Text>}
-        {!loading && !error && orders.length === 0 && <View className="items-center py-10 px-6">
-          <Ionicons name="receipt-outline" size={32} color="#94a3b8" />
-          <Text className="mt-4 text-foreground text-base font-semibold">{owner === null ? "Sign in to see your orders" : "No orders yet"}</Text>
-          <Text className="mt-2 text-center text-muted-foreground text-sm">{owner === null ? "Your purchase history and updates appear here after sign-in." : "When you place an order, its status and details will appear here."}</Text>
-          <Pressable accessibilityRole="button" onPress={() => router.push(owner === null ? "/account" : "/categories")} className="mt-5 min-h-12 justify-center rounded-lg bg-primary px-5">
-            <Text className="text-primary-foreground text-sm font-semibold">{owner === null ? "Go to account" : "Browse products"}</Text>
-          </Pressable>
-        </View>}
+        {!loading && !error && orders.length === 0 && (
+          <ScreenNotice
+            icon="receipt-outline"
+            title={owner === null ? "Sign in to see your orders" : "No orders yet"}
+            message={owner === null ? "Your order history appears here after sign-in." : "Your orders and their delivery progress will appear here."}
+            actionLabel={owner === null ? "Go to account" : "Shop products"}
+            onAction={() => router.navigate(owner === null ? "/account" : "/categories")}
+          />
+        )}
       </View>} />
     </SafeAreaView>
   );

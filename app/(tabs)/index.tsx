@@ -13,7 +13,6 @@ import { Categories } from "@/components/sections/Categories";
 import { FlashDeals } from "@/components/sections/FlashDeals";
 import { SulitPicks } from "@/components/sections/SulitPicks";
 import { Brands } from "@/components/sections/Brands";
-import { ProductSearch } from "@/components/search/ProductSearch";
 import { useCart } from "@/hooks/useCart";
 import { useRecentlyViewedProducts } from "@/hooks/useRecentlyViewed";
 import { ProductCard } from "@/components/sections/ProductCard";
@@ -29,11 +28,6 @@ export default function HomeScreen() {
   const router = useRouter();
   const navigation = useNavigation<BottomTabNavigationProp<{ index: undefined }>>();
   const isScreenActive = useScreenActive();
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const returnToSearch = useRef(false);
-  useActiveFocusEffect(useCallback(() => {
-    if (returnToSearch.current) { returnToSearch.current = false; setIsSearchOpen(true); }
-  }, []));
   const [categories, setCategories] = useState<Category[]>([]);
   const [brands, setBrands] = useState<Brand[]>([]);
   const [catalog, setCatalog] = useState(getCatalogSnapshot);
@@ -86,7 +80,6 @@ export default function HomeScreen() {
   }, [retryCount, refreshRecentlyViewed, isScreenActive]));
 
   const openProduct = useCallback((product: Product) => {
-    setIsSearchOpen(false);
     router.push({ pathname: "/product/[id]", params: { id: product.id } });
   }, [router]);
   const openRecommendedProduct = useCallback((product: Product, position: number) => {
@@ -129,7 +122,7 @@ export default function HomeScreen() {
   }, [brands, cardWidth, openProduct, recentlyViewedProducts, router]);
 
   return <View className="flex-1 bg-background">
-    <Header cartCount={itemCount} onCartPress={() => router.navigate("/cart")} onNotificationPress={() => router.push("/notifications")} onSearchPress={() => setIsSearchOpen(true)} />
+    <Header cartCount={itemCount} onCartPress={() => router.navigate("/cart")} onNotificationPress={() => router.push("/notifications")} onSearchPress={() => router.navigate({ pathname: "/categories", params: { focusSearch: String(Date.now()) } })} />
     <FlashList
       data={rows}
       keyExtractor={(item) => item.id}
@@ -148,7 +141,6 @@ export default function HomeScreen() {
       ListEmptyComponent={catalog.loading ? <View><LoadingCategories /><LoadingProductRail /></View> : !catalog.error ? <View className="px-6 py-12"><Text className="text-foreground text-base">No products available</Text><Text className="text-muted-foreground mt-2">Pull down to refresh the catalog.</Text></View> : null}
       ListFooterComponent={catalog.loading && catalog.rows.length ? <LoadingMoreFooter /> : catalog.error && catalog.rows.length ? <Pressable accessibilityRole="button" onPress={retry} className="p-4"><Text className="text-primary-text text-center">Retry loading products</Text></Pressable> : null}
     />
-    <ProductSearch visible={isSearchOpen} products={catalog.rows} onClose={() => setIsSearchOpen(false)} onSelectProduct={(product) => { returnToSearch.current = true; openProduct(product); }} />
   </View>;
 }
 

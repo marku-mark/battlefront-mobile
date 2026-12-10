@@ -18,8 +18,8 @@ import { useToast } from "@/hooks/useToast";
 
 const accountLinks = [
   { icon: "receipt-outline", label: "My orders", detail: "View your order history", badge: null },
-  { icon: "location-outline", label: "Delivery addresses", detail: "Sync your default address for checkout", badge: null },
   { icon: "heart-outline", label: "Wishlist", detail: "Saved to your customer account", badge: null },
+  { icon: "location-outline", label: "Delivery addresses", detail: "Sync your default address for checkout", badge: null },
 ] as const;
 
 export default function AccountScreen() {
@@ -225,7 +225,7 @@ export default function AccountScreen() {
     <SafeAreaView className="flex-1 bg-background">
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 24, width: "100%", maxWidth: Math.min(width, 800), alignSelf: "center" }}
+        contentContainerStyle={{ paddingBottom: 72, width: "100%", maxWidth: Math.min(width, 800), alignSelf: "center" }}
       >
         <View className="px-4 pt-3 pb-5 border-b border-border">
           <Text className="text-foreground text-2xl font-bold">Account</Text>
@@ -280,69 +280,12 @@ export default function AccountScreen() {
           </View>
         </View>
 
-        <View className="flex-row items-center justify-between px-4 mt-7 mb-3">
-          <Text className="text-foreground text-base font-bold">Shopping and support</Text>
-        </View>
+        <Text accessibilityRole="header" className="mt-6 mb-3 px-4 text-foreground text-base font-bold">Your purchases</Text>
         <View className="mx-4 rounded-lg bg-card border border-border overflow-hidden">
-          <Pressable
-            onPress={() => router.push("/notifications")}
-            accessibilityRole="button"
-            accessibilityLabel="Open order updates"
-            className="flex-row items-center border-b border-border p-4"
-          >
-            <View className="h-9 w-9 items-center justify-center rounded-lg bg-secondary">
-              <Ionicons name="mail-unread-outline" size={19} color={colors.foreground} />
-            </View>
-            <View className="ml-3 flex-1">
-              <Text className="text-foreground text-sm font-medium">Order updates</Text>
-              <Text className="mt-0.5 text-muted-foreground text-xs">Read payment and delivery messages</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-          </Pressable>
-          <Pressable
-            onPress={() => router.push("/store-locator")}
-            accessibilityLabel="Find a Battlefront store"
-            className="flex-row items-center p-4 border-b border-border"
-            style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
-          >
-            <View className="w-9 h-9 rounded-lg bg-secondary items-center justify-center">
-              <Ionicons name="storefront-outline" size={19} color={colors.foreground} />
-            </View>
-            <View className="flex-1 ml-3">
-              <Text className="text-foreground text-sm font-medium">Store locator</Text>
-              <Text className="text-muted-foreground text-xs mt-0.5">Find a Battlefront branch near you</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-          </Pressable>
-          <Pressable accessibilityRole="button" onPress={(event) => openChat(event.nativeEvent.target)} className="flex-row items-center border-b border-border p-4">
-            <View className="h-9 w-9 items-center justify-center rounded-lg bg-secondary">
-              <Ionicons name="chatbubble-ellipses-outline" size={19} color={colors.foreground} />
-            </View>
-            <View className="ml-3 flex-1">
-              <Text className="text-foreground text-sm font-medium">Battlefront support</Text>
-              <Text className="mt-0.5 text-muted-foreground text-xs">Ask about products, stores, and orders</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-          </Pressable>
-          <Pressable
-            onPress={() => router.push("/notification-settings")}
-            accessibilityRole="button"
-            accessibilityLabel="Manage order push notifications"
-            className="flex-row items-center border-b border-border p-4"
-            style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
-          >
-            <View className="h-9 w-9 items-center justify-center rounded-lg bg-secondary">
-              <Ionicons name="notifications-outline" size={19} color={colors.foreground} />
-            </View>
-            <View className="ml-3 flex-1">
-              <Text className="text-foreground text-sm font-medium">Order notifications</Text>
-              <Text className="mt-0.5 text-muted-foreground text-xs">Manage push alerts on this device</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-          </Pressable>
           {accountLinks.map((link, index) => (
             <Pressable
               key={link.label}
+              accessibilityRole="button"
               onPress={() => {
                 if (link.label === "Wishlist") {
                   router.push("/wishlist");
@@ -389,8 +332,73 @@ export default function AccountScreen() {
               <Ionicons name="chevron-forward" size={18} color={colors.muted} />
             </Pressable>
           ))}
+        </View>
+
+        <View className="flex-row items-center justify-between px-4 mt-7 mb-3">
+          <Text accessibilityRole="header" className="text-foreground text-base font-bold">Preferences and support</Text>
+        </View>
+        <View className="mx-4 rounded-lg bg-card border border-border overflow-hidden">
+          <Pressable
+            onPress={() => router.push("/notifications")}
+            accessibilityRole="button"
+            accessibilityLabel="Open order updates"
+            className="flex-row items-center border-b border-border p-4"
+          >
+            <View className="h-9 w-9 items-center justify-center rounded-lg bg-secondary">
+              <Ionicons name="mail-unread-outline" size={19} color={colors.foreground} />
+            </View>
+            <View className="ml-3 flex-1">
+              <Text className="text-foreground text-sm font-medium">Order updates</Text>
+              <Text className="mt-0.5 text-muted-foreground text-xs">Read payment and delivery messages</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+          </Pressable>
+          <Pressable
+            onPress={() => router.push("/store-locator")}
+            accessibilityRole="button"
+            accessibilityLabel="Find a Battlefront store"
+            className="flex-row items-center p-4 border-b border-border"
+            style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+          >
+            <View className="w-9 h-9 rounded-lg bg-secondary items-center justify-center">
+              <Ionicons name="storefront-outline" size={19} color={colors.foreground} />
+            </View>
+            <View className="flex-1 ml-3">
+              <Text className="text-foreground text-sm font-medium">Store locator</Text>
+              <Text className="text-muted-foreground text-xs mt-0.5">Find a Battlefront branch near you</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+          </Pressable>
+          <Pressable accessibilityRole="button" onPress={(event) => openChat(event.nativeEvent.target)} className="flex-row items-center border-b border-border p-4">
+            <View className="h-9 w-9 items-center justify-center rounded-lg bg-secondary">
+              <Ionicons name="chatbubble-ellipses-outline" size={19} color={colors.foreground} />
+            </View>
+            <View className="ml-3 flex-1">
+              <Text className="text-foreground text-sm font-medium">Battlefront support</Text>
+              <Text className="mt-0.5 text-muted-foreground text-xs">Ask about products, stores, and orders</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+          </Pressable>
+          <Pressable
+            onPress={() => router.push("/notification-settings")}
+            accessibilityRole="button"
+            accessibilityLabel="Manage order push notifications"
+            className="flex-row items-center border-b border-border p-4"
+            style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+          >
+            <View className="h-9 w-9 items-center justify-center rounded-lg bg-secondary">
+              <Ionicons name="notifications-outline" size={19} color={colors.foreground} />
+            </View>
+            <View className="ml-3 flex-1">
+              <Text className="text-foreground text-sm font-medium">Order notifications</Text>
+              <Text className="mt-0.5 text-muted-foreground text-xs">Manage push alerts on this device</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+          </Pressable>
+
           <Pressable
             onPress={toggleMode}
+            accessibilityRole="button"
             className="flex-row items-center p-4 border-t border-border"
             style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
           >

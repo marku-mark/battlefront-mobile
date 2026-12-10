@@ -150,7 +150,7 @@ function ProductCardView({ product, width = 150, stretch = false, onPress }: Pro
             <View className="mt-2 flex-row items-center gap-1">
               <View className={`h-1.5 w-1.5 rounded-full ${stock.maxQuantity > 0 ? "bg-success" : "bg-danger"}`} />
               <Text className={`text-xs ${stock.maxQuantity > 0 ? "text-muted-foreground" : "text-danger"}`}>
-                {stock.quantityLabel}
+                {stock.statusLabel}
               </Text>
             </View>
           </View>

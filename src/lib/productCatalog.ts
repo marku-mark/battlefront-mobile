@@ -19,7 +19,6 @@ export function getProductFacts(product: Product) {
   const stock = getProductStock(product);
   const availability = stock.statusLabel;
   const specifications: [string, string][] = [["Category", product.categoryName || "Not provided"], ["Availability", availability]];
-  if (stock.quantityLabel !== "Quantity unavailable") specifications.push(["Available quantity", String(stock.maxQuantity)]);
   if (product.brandId) specifications.push(["Brand", product.brandId]);
   return {
     description: product.description?.trim() || "No description has been provided for this product.",

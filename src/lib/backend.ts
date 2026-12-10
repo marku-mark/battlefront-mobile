@@ -183,13 +183,29 @@ const directory = createDeliveryDirectory(apiRequest);
 export const getDeliveryLocations = directory.locations;
 export const resolveDeliveryLocation = directory.resolveCity;
 export const getNegrosDeliveryLocations = directory.negrosLocations;
-export async function getDeliveryQuote(cityCode: string, cartItemIds: number[]): Promise<{ available: boolean; quote: SelectedDeliveryQuote | null; notice?: string }> {
-  const query = [`delivery_city_code=${encodeURIComponent(cityCode)}`, ...cartItemIds.map((id) => `cart_item_ids[]=${encodeURIComponent(id)}`)].join("&");
-  return (await apiRequest<Envelope<{ available: boolean; quote: SelectedDeliveryQuote | null; notice?: string }>>(`checkout/delivery-quote?${query}`)).data;
+export async function startDirectPurchase(productId: string, quantity: number): Promise<string> {
+  const { data } = await apiRequest<Envelope<{ direct_purchase_key: string }>>("checkout/buy-now", {
+    method: "POST",
+    body: JSON.stringify({ product_id: Number(productId), quantity }),
+  });
+  return data.direct_purchase_key;
 }
-export type Checkout = { cart: { items: { id: number; quantity: number; pc_build_group?: { uuid: string; name: string } | null; product: { id: number; name: string; brand: string | null; image_url: string | null }; unit_price: string; line_total: string }[]; item_count: number; total_quantity: number; total: string }; pickup_quote: CheckoutQuote; delivery_quotes: DeliveryQuote[]; delivery_locations: DeliveryLocation[]; delivery_address_prefill: DeliveryAddress; pickup_location: { name: string; address: string; contact_number: string | null; operating_hours: string }; customer: { name: string; default_delivery_address: string | null; default_delivery_contact_number?: string | null }; fulfillment_methods: { value: string; label: string }[]; paymongo_hosted_methods?: string[]; payment_methods: { value: string; label: string; requires_proof: boolean; available_for: string[]; payment_account: { account_name: string; account_number: string; is_demo: boolean } | null }[] };
-export async function getCheckout(cartItemIds: number[]) {
-  const query = cartItemIds.map((id) => `cart_item_ids[]=${encodeURIComponent(id)}`).join("&");
+
+function checkoutSelectionQuery(cartItemIds: number[], directPurchaseKey?: string): string {
+  const query = new URLSearchParams();
+  if (directPurchaseKey) query.set("direct_purchase_key", directPurchaseKey);
+  else cartItemIds.forEach((id) => query.append("cart_item_ids[]", String(id)));
+  return query.toString();
+}
+
+export async function getDeliveryQuote(cityCode: string, cartItemIds: number[], directPurchaseKey?: string): Promise<{ available: boolean; quote: SelectedDeliveryQuote | null; notice?: string }> {
+  const query = checkoutSelectionQuery(cartItemIds, directPurchaseKey);
+  const destination = encodeURIComponent(cityCode);
+  return (await apiRequest<Envelope<{ available: boolean; quote: SelectedDeliveryQuote | null; notice?: string }>>(`checkout/delivery-quote?delivery_city_code=${destination}&${query}`)).data;
+}
+export type Checkout = { cart: { price_notice?: string | null; items: { id: number | null; quantity: number; pc_build_group?: { uuid: string; name: string } | null; product: { id: number; name: string; brand: string | null; image_url: string | null }; unit_price: string; line_total: string }[]; item_count: number; total_quantity: number; total: string }; pickup_quote: CheckoutQuote; delivery_quotes: DeliveryQuote[]; delivery_locations: DeliveryLocation[]; delivery_address_prefill: DeliveryAddress; pickup_location: { name: string; address: string; contact_number: string | null; operating_hours: string }; customer: { name: string; default_delivery_address: string | null; default_delivery_contact_number?: string | null }; fulfillment_methods: { value: string; label: string }[]; paymongo_hosted_methods?: string[]; payment_methods: { value: string; label: string; requires_proof: boolean; available_for: string[]; payment_account: { account_name: string; account_number: string; is_demo: boolean } | null }[] };
+export async function getCheckout(cartItemIds: number[], directPurchaseKey?: string) {
+  const query = checkoutSelectionQuery(cartItemIds, directPurchaseKey);
   return (await apiRequest<Envelope<Checkout>>(`checkout?${query}`)).data;
 }
 export async function recordProductDwell(productId: string, seconds: number): Promise<void> {

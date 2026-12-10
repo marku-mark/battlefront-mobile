@@ -1,9 +1,9 @@
 import type { Page } from "./apiClient";
 
-export type CatalogSnapshot<T> = { rows: T[]; loading: boolean; error: Error | null; complete: boolean };
+export type CatalogSnapshot<T> = { rows: T[]; loading: boolean; error: Error | null; complete: boolean; total: number | null };
 
 export function createProgressiveCatalog<T>(loadPage: (page: number, shouldContinue: () => boolean) => Promise<Page<T>>, maxAgeMs = 60_000, now = Date.now) {
-  let snapshot: CatalogSnapshot<T> = { rows: [], loading: false, error: null, complete: false };
+  let snapshot: CatalogSnapshot<T> = { rows: [], loading: false, error: null, complete: false, total: null };
   let pending: Promise<T[]> | null = null;
   let expiresAt = 0;
   let generation = 0;
@@ -23,7 +23,7 @@ export function createProgressiveCatalog<T>(loadPage: (page: number, shouldConti
       if (current !== generation) return snapshot.rows;
       nextPage = page + 1;
       expiresAt = now() + maxAgeMs;
-      publish({ rows: page === 1 ? result.data : [...snapshot.rows, ...result.data], loading: false, error: null, complete: page >= result.meta.last_page });
+      publish({ rows: page === 1 ? result.data : [...snapshot.rows, ...result.data], loading: false, error: null, total: result.meta.total, complete: page >= result.meta.last_page });
       return snapshot.rows;
     }).catch((reason) => {
       if (current === generation) publish({ ...snapshot, loading: false, error: reason instanceof Error ? reason : new Error("Could not load products.") });
@@ -50,6 +50,6 @@ export function createProgressiveCatalog<T>(loadPage: (page: number, shouldConti
     },
     snapshot() { return snapshot; },
     subscribe(listener: (value: CatalogSnapshot<T>) => void) { listeners.add(listener); listener(snapshot); return () => { listeners.delete(listener); }; },
-    invalidate(clearRows = false) { generation++; pending = null; expiresAt = 0; nextPage = 1; publish({ ...snapshot, rows: clearRows ? [] : snapshot.rows, loading: false, complete: false, error: null }); },
+    invalidate(clearRows = false) { generation++; pending = null; expiresAt = 0; nextPage = 1; publish({ ...snapshot, rows: clearRows ? [] : snapshot.rows, total: clearRows ? null : snapshot.total, loading: false, complete: false, error: null }); },
   };
 }

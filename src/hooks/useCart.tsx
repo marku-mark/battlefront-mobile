@@ -124,8 +124,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
       return deleteCartItem(item.serverId);
     }, { productId: id, quantity: 0 }),
     clearCart: () => mutate(async () => {
-      let cart = await getCart();
-      while (cart.items.length > 0) {
+      let cart = await getCart(true);
+      while (identityRef.current === identity && cart.items.length > 0) {
         cart = await deleteCartItem(cart.items[0].id);
         apply(cart, identity);
       }

@@ -1,8 +1,9 @@
+import { PurchaseFooter } from "@/components/layout/PurchaseFooter";
 import { useTheme } from "@/theme/ThemeProvider";
 import { ProductImage } from "@/components/products/ProductImage";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Alert, Platform, Pressable, RefreshControl, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useActiveFocusEffect } from "@/hooks/useActiveScreen";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -13,7 +14,6 @@ import { useSession } from "@/hooks/useSession";
 import { useWishlist } from "@/hooks/useWishlist";
 import { ScreenHeader } from "@/components/layout/ScreenHeader";
 import { LoadingState } from "@/components/layout/LoadingState";
-import { ConfirmClearModal } from "@/components/layout/ConfirmClearModal";
 
 import { getProductImageSource } from "@/lib/data";
 import { getResponsiveLayout } from "@/lib/responsive";
@@ -35,7 +35,7 @@ export default function CartScreen() {
   const { showToast } = useToast();
   const [selectedCartItemIds, setSelectedCartItemIds] = useState<number[]>([]);
   const [isSignInOpen, setIsSignInOpen] = useState(false);
-  const [isClearConfirmOpen, setIsClearConfirmOpen] = useState(false);
+  const clearConfirmationOpen = useRef(false);
   const actionPending = useRef(false);
   const selectionInitialized = useRef(false);
   const customerId = session.mode === "customer" ? session.user.id : null;
@@ -62,13 +62,35 @@ export default function CartScreen() {
   }, [customerId, refreshCart]));
   const customerRef = useRef(customerId);
   customerRef.current = customerId;
-  useEffect(() => { setIsClearConfirmOpen(false); }, [customerId]);
   async function runAction(action: () => Promise<boolean>, onSuccess?: () => void) {
     if (actionPending.current || isUpdating) return;
     actionPending.current = true;
     const owner = customerId;
     try { if (await action() && customerRef.current === owner) onSuccess?.(); }
     finally { actionPending.current = false; }
+  }
+  function confirmClearCart() {
+    if (customerId === null || items.length === 0 || isUpdating || actionPending.current || clearConfirmationOpen.current) return;
+
+    const message = "Remove all items from your cart?";
+    function clearConfirmed() {
+      clearConfirmationOpen.current = false;
+      if (customerRef.current === customerId) void runAction(clearCart, () => {
+        selectionInitialized.current = false;
+        showToast("Cart cleared");
+      });
+    }
+
+    if (Platform.OS === "web") {
+      if (globalThis.confirm(message)) clearConfirmed();
+      return;
+    }
+
+    clearConfirmationOpen.current = true;
+    Alert.alert("Clear cart?", message, [
+      { text: "Cancel", style: "cancel", onPress: () => { clearConfirmationOpen.current = false; } },
+      { text: "Clear cart", style: "destructive", onPress: clearConfirmed },
+    ], { cancelable: true, onDismiss: () => { clearConfirmationOpen.current = false; } });
   }
   const signInSheet = <MockSignInSheet visible={isSignInOpen} message="Sign in with your Battlefront customer account." onClose={() => setIsSignInOpen(false)} />;
 
@@ -136,10 +158,10 @@ export default function CartScreen() {
             accessibilityRole="button"
             accessibilityLabel="Clear cart"
             disabled={isUpdating || items.length === 0}
-            onPress={() => setIsClearConfirmOpen(true)}
+            onPress={confirmClearCart}
             className="min-h-12 justify-center px-2"
           >
-            <Text className="text-primary-text text-xs font-semibold">Clear all</Text>
+            <Text className="text-primary-text text-xs font-semibold">Clear cart</Text>
           </Pressable>
         }
       />
@@ -160,7 +182,11 @@ export default function CartScreen() {
           <Text className="mt-1 text-muted-foreground text-xs">Unselected products stay in your cart. Battlefront checks prices and stock again at checkout.</Text>
         </View>
 
-        {items.map((item) => { const { product, quantity, variant, lineTotal, serverId, buildGroup } = item; const rowKey = cartItemKey(item); return (
+        {items.map((item) => {
+          const { product, quantity, variant, lineTotal, serverId, buildGroup } = item;
+          const rowKey = cartItemKey(item);
+          const savedToWishlist = isWishlisted(product.id);
+          return (
           <View key={rowKey} className="flex-row bg-card border border-border rounded-lg p-3 mb-3 ">
             <Pressable accessibilityRole="checkbox" accessibilityLabel={`Select ${product.name} for checkout`} accessibilityState={{ checked: serverId ? selectedCartItemIds.includes(serverId) : false }} disabled={!serverId} onPress={() => serverId && toggleSelectedItem(serverId)} className="w-12 min-h-12 items-center justify-center mr-1">
               <Ionicons name={serverId && selectedCartItemIds.includes(serverId) ? "checkbox" : "square-outline"} size={20} color={serverId && selectedCartItemIds.includes(serverId) ? colors.primaryText : colors.icon} />
@@ -225,35 +251,27 @@ export default function CartScreen() {
               <View className="mt-2 flex-row justify-end">
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={`Save ${product.name} for later`}
-                  disabled={isUpdating || Boolean(buildGroup)}
-                  onPress={() => !buildGroup && void runAction(() => removeItem(rowKey, variant), () => {
-                    if (!isWishlisted(product.id)) toggleWishlist(product.id);
-                    showToast("Item moved from your cart", "info");
-                  })}
+                  accessibilityLabel={savedToWishlist ? `${product.name} saved to wishlist` : `Save ${product.name} for later`}
+                  accessibilityState={{ disabled: isUpdating || Boolean(buildGroup) || savedToWishlist }}
+                  disabled={isUpdating || Boolean(buildGroup) || savedToWishlist}
+                  onPress={() => {
+                    if (!buildGroup && !isWishlisted(product.id)) toggleWishlist(product.id);
+                  }}
                   className="min-h-12 flex-row items-center gap-1.5 px-1"
                 >
-                  <Ionicons name="heart-outline" size={16} color={colors.primaryText} />
-                  <Text className="text-primary-text text-xs font-semibold">Save for later</Text>
+                  <Ionicons name={savedToWishlist ? "heart" : "heart-outline"} size={16} color={colors.primaryText} />
+                  <Text className="text-primary-text text-xs font-semibold">{savedToWishlist ? "Saved to wishlist" : "Save for later"}</Text>
                 </Pressable>
               </View>
             </View>
           </View>
         ); })}
 
-        <View className="bg-card border border-border rounded-lg p-4 mt-4 ">
-          <View className="flex-row justify-between mb-2">
-            <Text className="text-muted-foreground text-sm">Products</Text>
-            <Text className="text-foreground text-base font-bold">{selectedItems.length}</Text>
-          </View>
-          <View className="flex-row justify-between mb-2"><Text className="text-muted-foreground text-sm">Units</Text><Text className="text-foreground text-base font-bold">{selectedUnits}</Text></View>
-          <Text className="text-muted-foreground text-xs mt-3">Only selected items will be purchased. Review delivery fees at checkout.</Text>
-          {selectedConflict && <Text className="text-danger text-xs mt-3">Resolve stock issues or deselect unavailable items before checkout.</Text>}
-        </View>
+        {selectedConflict && <Text accessibilityRole="alert" className="mt-4 text-danger text-sm">Resolve stock issues or deselect unavailable items before checkout.</Text>}
       </ScrollView>
-      <View className="border-t border-border bg-background px-4 py-3">
-        <View className="mb-2 flex-row flex-wrap items-center justify-between gap-x-3">
-          <Text className="text-muted-foreground text-sm">{selectedItems.length} selected · {selectedUnits} units</Text>
+      <PurchaseFooter>
+        <View className="flex-row flex-wrap items-center justify-between gap-x-3">
+          <Text className="text-muted-foreground text-sm">Subtotal for {selectedUnits} selected {selectedUnits === 1 ? "unit" : "units"}</Text>
           <Text className="text-foreground text-lg font-bold">{formatPrice(selectedSubtotal)}</Text>
         </View>
         <Pressable
@@ -270,19 +288,7 @@ export default function CartScreen() {
             {session.mode !== "customer" ? "Sign in to continue" : selectedConflict ? "Resolve selected item issues" : selectedItems.length === 0 ? "Select items to checkout" : "Proceed to checkout"}
           </Text>
         </Pressable>
-      </View>
-      <ConfirmClearModal
-        visible={isClearConfirmOpen}
-        title="Clear cart?"
-        description={`This will remove all ${items.length} ${items.length === 1 ? "item" : "items"} from your cart.`}
-        detail="You can add products to your cart again at any time."
-        confirmLabel="Clear cart"
-        onCancel={() => setIsClearConfirmOpen(false)}
-        onConfirm={() => {
-          setIsClearConfirmOpen(false);
-          void runAction(clearCart);
-        }}
-      />
+      </PurchaseFooter>
       {signInSheet}
     </SafeAreaView>
   );

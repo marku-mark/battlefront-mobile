@@ -25,10 +25,11 @@ import { useTheme } from "@/theme/ThemeProvider";
 import { chatQuestions } from "@/lib/chatQuestions";
 import { chatSectionActions, resolveChatAction, type ChatAction } from "@/lib/chatActions";
 import { activeChatChoiceToken } from "@/lib/chatApi";
+import { ReplyStatus, replyingLabel } from "@/components/support/ReplyStatus";
 
 export function Chatbot() {
   const { colors, reducedMotion } = useTheme();
-  const { messages, pending: isReplying, error, retryAt, visible, close, draft, setDraft, send, sendChoice, sendQuickQuestion, reset, quickMenu, selectQuickMenu } = useChat();
+  const { messages, pending: isReplying, replyStartedAt, error, retryAt, visible, close, draft, setDraft, send, sendChoice, sendQuickQuestion, reset, quickMenu, selectQuickMenu } = useChat();
   const visibleMessages = useMemo(() => chatMessagesForDisplay(messages, error), [messages, error]);
   const { width, height } = useWindowDimensions();
   const router = useRouter();
@@ -67,7 +68,30 @@ export function Chatbot() {
   const cooldown = Math.max(0, Math.ceil((retryAt - clock) / 1000));
   useEffect(() => { if (messages.length === 1) { nearBottom.current = true; setNewMessage(false); setShowQuickQuestions(false); } }, [messages.length]);
   useEffect(() => { if (retryAt <= Date.now()) return; setClock(Date.now()); const timer = setInterval(() => { setClock(Date.now()); if (Date.now() >= retryAt) clearInterval(timer); }, 1000); return () => clearInterval(timer); }, [retryAt]);
-  useEffect(() => { if (visible && !isReplying && visibleMessages.length > 1) AccessibilityInfo.announceForAccessibility(visibleMessages[visibleMessages.length - 1].text); }, [visibleMessages, visible, isReplying]);
+  const announcedWaiting = useRef<number | null>(null);
+  useEffect(() => {
+    if (replyStartedAt === null) {
+      announcedWaiting.current = null;
+      return;
+    }
+    if (!visible || announcedWaiting.current === replyStartedAt) return;
+
+    const timer = setTimeout(() => {
+      announcedWaiting.current = replyStartedAt;
+      announceChatStatus(replyingLabel);
+    }, Math.max(0, 450 - (Date.now() - replyStartedAt)));
+    return () => clearTimeout(timer);
+  }, [visible, replyStartedAt]);
+
+  const observedAnnouncement = useRef(newestMessageId);
+  useEffect(() => {
+    const latest = visibleMessages.at(-1);
+    const isNewMessage = latest?.id !== observedAnnouncement.current;
+    observedAnnouncement.current = latest?.id;
+    if (visible && !isReplying && isNewMessage && latest?.role === "assistant" && latest.id !== "welcome") {
+      announceChatStatus(latest.text);
+    }
+  }, [visible, isReplying, visibleMessages]);
   useEffect(() => {
     if (!visible) return;
     const now = Date.now();
@@ -260,17 +284,11 @@ export function Chatbot() {
                       ))}
                   </View>;
                 })}
-                {item.status === "sending" && <Text className="text-primary-foreground/80 text-xs mt-1">Sending…</Text>}
                 {item.status === "failed" && <Pressable accessibilityRole="button" accessibilityLabel="Retry failed message" disabled={isReplying || cooldown > 0} onPress={() => void send(item.text, item.id)} className="min-h-12 justify-center"><Text className="text-primary-foreground text-sm underline">{cooldown ? `Retry in ${cooldown}s` : "Message not sent. Tap to retry."}</Text></Pressable>}
               </View>
             )}
             ListFooterComponent={
               <View>
-                {isReplying && (
-                  <View className="self-start max-w-[82%] rounded-2xl border border-border bg-secondary px-3.5 py-2.5">
-                    <Text className="text-muted-foreground text-xs">Support is replying…</Text>
-                  </View>
-                )}
                 {error && visibleMessages === messages && <Text accessibilityLiveRegion="polite" className="px-4 py-2 text-danger text-sm">{error}</Text>}
                 {(messages.length === 1 || showQuickQuestions) && <View className="py-2 border-t border-border">
                   {quickMenu !== "main" && <Pressable accessibilityRole="button" onPress={() => selectQuickMenu("main")} className="min-h-12 justify-center px-4 py-2"><Text className="text-primary-text text-sm">Back to topics</Text></Pressable>}
@@ -288,35 +306,48 @@ export function Chatbot() {
           />
 
           {newMessage && !compactHeight && <Pressable accessibilityRole="button" onPress={scrollToBottom} className="min-h-12 items-center justify-center"><Text className="text-primary-text">Jump to latest</Text></Pressable>}
-          <View className={`flex-row items-end gap-2 px-4 border-t border-border ${compactHeight ? "py-1" : "py-3"}`}>
-            <TextInput
-              accessibilityLabel="Message to support"
-              value={draft}
-              onChangeText={setDraft}
-              placeholder="Ask about a product or order"
-              placeholderTextColor={colors.muted}
-              multiline
-              maxLength={1000}
-              className="flex-1 min-h-12 bg-secondary border border-control-border rounded-lg px-3 py-2.5 text-foreground text-sm"
-              style={{ maxHeight: compactHeight ? 56 : 96 }}
-              textAlignVertical="top"
-              submitBehavior="newline"
-            />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Send message"
-              accessibilityState={{ disabled: !draft.trim() || isReplying || cooldown > 0 }}
-              disabled={!draft.trim() || isReplying || cooldown > 0}
-              onPress={handleSend}
-              className="w-12 h-12 rounded-lg bg-primary items-center justify-center"
-              style={({ pressed }) => ({ opacity: !draft.trim() || isReplying || cooldown > 0 ? 0.45 : pressed ? 0.8 : 1 })}
-            >
-              <Ionicons name="send" size={17} color={colors.primaryForeground} />
-            </Pressable>
+          <View className="border-t border-border bg-card">
+            {visible && replyStartedAt !== null && (
+              <ReplyStatus key={replyStartedAt} startedAt={replyStartedAt} compact={compactHeight} />
+            )}
+            <View className={`flex-row items-end gap-2 px-4 ${compactHeight ? "py-1" : "py-3"}`}>
+              <TextInput
+                accessibilityLabel="Message to support"
+                value={draft}
+                onChangeText={setDraft}
+                placeholder="Ask about a product or order"
+                placeholderTextColor={colors.muted}
+                multiline
+                maxLength={1000}
+                className="flex-1 min-h-12 bg-secondary border border-control-border rounded-lg px-3 py-2.5 text-foreground text-sm"
+                style={{ maxHeight: compactHeight ? 56 : 96 }}
+                textAlignVertical="top"
+                submitBehavior="newline"
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Send message"
+                accessibilityState={{ disabled: !draft.trim() || isReplying || cooldown > 0, busy: isReplying }}
+                disabled={!draft.trim() || isReplying || cooldown > 0}
+                onPress={handleSend}
+                className="w-12 h-12 rounded-lg bg-primary items-center justify-center"
+                style={({ pressed }) => ({ opacity: !draft.trim() || isReplying || cooldown > 0 ? 0.45 : pressed ? 0.8 : 1 })}
+              >
+                <Ionicons name="send" size={17} color={colors.primaryForeground} />
+              </Pressable>
+            </View>
           </View>
         </View>
         </View>
       </View>
     </Modal>
   );
+}
+
+function announceChatStatus(status: string) {
+  if (Platform.OS === "ios") {
+    AccessibilityInfo.announceForAccessibilityWithOptions(status, { queue: true });
+  } else {
+    AccessibilityInfo.announceForAccessibility(status);
+  }
 }

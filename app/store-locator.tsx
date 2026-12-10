@@ -52,7 +52,7 @@ export default function StoreLocatorScreen() {
         <FormScrollView
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refreshBranches()} />}
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ padding: layout.horizontalPadding, paddingBottom: 28, width: "100%", maxWidth: 900, alignSelf: "center" }}
+          contentContainerStyle={{ padding: layout.horizontalPadding, paddingBottom: 76, width: "100%", maxWidth: 900, alignSelf: "center" }}
         >
           <View className="flex-row items-center gap-2 bg-secondary border border-control-border rounded-lg px-3 min-h-12">
             <Ionicons name="search-outline" size={18} color={isDark ? "#cbd5e1" : "#68717e"} />

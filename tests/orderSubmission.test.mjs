@@ -100,6 +100,17 @@ test("phone pickup checkout sends authenticated JSON and returns the created ord
   assert.deepEqual(await orders.placeOrder(pickup), { data: { id: 7, status: { value: "pending" } } });
 });
 
+test("mobile Buy now sends only the direct purchase selection when placing an order", async () => {
+  const { cart_item_ids, ...recipient } = pickup;
+  const input = { ...recipient, direct_purchase_key: "b1e90c58-4d88-4d1c-a270-1c6bc9836ea2" };
+  const orders = createOrderSubmission(async (path, options) => {
+    assert.equal(path, "orders");
+    assert.deepEqual(JSON.parse(options.body), input);
+    return { data: { id: 9 } };
+  }, "native");
+  assert.deepEqual(await orders.placeOrder(input), { data: { id: 9 } });
+});
+
 test("Pay online checkout sends the hosted method and one submission key without proof", async (t) => {
   const input = { ...pickup, fulfillment_method: "delivery", payment_method: "online", payment_channel: "hosted_checkout", hosted_payment_method: "gcash", checkout_submission_key: "b1e90c58-4d88-4d1c-a270-1c6bc9836ea2", delivery_destination: "1804523000", delivery_barangay_code: "1804523018", delivery_address_details: "12 Mabini Street" };
   t.mock.method(globalThis, "fetch", async (_url, options) => {

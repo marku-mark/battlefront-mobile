@@ -4,8 +4,8 @@ import { useActiveFocusEffect, useScreenActive } from "@/hooks/useActiveScreen";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Modal, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Modal, Pressable, ScrollView, Text, TextInput, type TextInputInstance, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ProductCard } from "@/components/sections/ProductCard";
 import { ScreenHeader } from "@/components/layout/ScreenHeader";
@@ -20,29 +20,37 @@ import { getGridCardWidth, getResponsiveLayout, MAX_CONTENT_WIDTH } from "@/lib/
 
 type PriceFilter = "all" | "under-5k" | "under-15k" | "over-15k";
 type SortOrder = "featured" | "price-low" | "price-high";
+const sortChoices: [SortOrder, string][] = [
+  ["featured", "Featured"],
+  ["price-low", "Price: low to high"],
+  ["price-high", "Price: high to low"],
+];
 
-export default function CategoriesScreen() {
+export default function ShopScreen() {
   const router = useRouter();
   const isScreenActive = useScreenActive();
   const openProduct = useCallback((product: Product) => router.push({ pathname: "/product/[id]", params: { id: product.id } }), [router]);
   const { width, fontScale } = useWindowDimensions();
-  const layout = getResponsiveLayout(width, fontScale);
-  const { isDark, colors } = useTheme();
-  const { categoryId, brandId, query } = useLocalSearchParams<{ categoryId?: string; brandId?: string; query?: string }>();
+  const responsiveLayout = getResponsiveLayout(width, fontScale);
+  const layout = { ...responsiveLayout, productColumns: width < 350 ? 1 : responsiveLayout.productColumns };
+  const { colors, reducedMotion } = useTheme();
+  const { categoryId, brandId, query, focusSearch } = useLocalSearchParams<{ categoryId?: string; brandId?: string; query?: string; focusSearch?: string }>();
   const [categories, setCategories] = useState<Category[]>([]);
   const [brands, setBrands] = useState<Brand[]>([]);
   const listRef = useRef<FlashListRef<Product>>(null);
+  const searchRef = useRef<TextInputInstance>(null);
+  const handledSearchFocus = useRef<string | undefined>(undefined);
   const [productQuery, setProductQuery] = useState(query ?? "");
-  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState(query ?? "");
   useEffect(() => { const timer = setTimeout(() => setDebouncedQuery(productQuery), 300); return () => clearTimeout(timer); }, [productQuery]);
   const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>(categoryId ? [categoryId] : []);
   const [selectedBrandId, setSelectedBrandId] = useState<string | null>(brandId ?? null);
   const [priceFilter, setPriceFilter] = useState<PriceFilter>("all");
   const [sortOrder, setSortOrder] = useState<SortOrder>("featured");
+  const [draftCategoryIds, setDraftCategoryIds] = useState<string[]>([]);
   const [draftBrandId, setDraftBrandId] = useState<string | null>(brandId ?? null);
   const [draftPriceFilter, setDraftPriceFilter] = useState<PriceFilter>("all");
-  const [draftSortOrder, setDraftSortOrder] = useState<SortOrder>("featured");
-  const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const [sheet, setSheet] = useState<"filter" | "sort" | null>(null);
   const [metadataError, setMetadataError] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -61,7 +69,24 @@ export default function CategoriesScreen() {
     setSelectedCategoryIds(categoryId ? [categoryId] : []);
     setSelectedBrandId(brandId ?? null);
     if (typeof query === "string") setProductQuery(query);
-  }, [brandId, categoryId, query]);
+  }, [brandId, categoryId, query, focusSearch]);
+
+  useLayoutEffect(() => {
+    listRef.current?.scrollToOffset({ offset: restoreOffset, animated: false });
+  }, [catalog, restoreOffset]);
+
+  useActiveFocusEffect(useCallback(() => {
+    if (!focusSearch || handledSearchFocus.current === focusSearch) return;
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+    const frame = requestAnimationFrame(() => {
+      if (!searchRef.current) return;
+      handledSearchFocus.current = focusSearch;
+      setPriceFilter("all");
+      setSortOrder("featured");
+      searchRef.current.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusSearch]));
 
   useActiveFocusEffect(useCallback(() => {
     const unsubscribe = catalog.pager.subscribe((value) => setObserved({ catalog, snapshot: value }));
@@ -93,35 +118,33 @@ export default function CategoriesScreen() {
       <ProductCard product={item} width={cardWidth} onPress={openProduct} />
     </View>
   ), [cardWidth, openProduct]);
-  const hasActiveFilters = selectedCategoryIds.length > 0 || Boolean(selectedBrandId) || priceFilter !== "all" || sortOrder !== "featured";
-  const activeFilterCount = selectedCategoryIds.length + Number(Boolean(selectedBrandId)) + Number(priceFilter !== "all") + Number(sortOrder !== "featured");
+  const activeFilterCount = selectedCategoryIds.length + Number(Boolean(selectedBrandId)) + Number(priceFilter !== "all");
+  const hasActiveFilters = activeFilterCount > 0;
 
   function openFilterSheet() {
+    setDraftCategoryIds(selectedCategoryIds);
     setDraftBrandId(selectedBrandId);
     setDraftPriceFilter(priceFilter);
-    setDraftSortOrder(sortOrder);
-    setIsFilterOpen(true);
+    setSheet("filter");
   }
 
   function applyFilterDraft() {
+    setSelectedCategoryIds(draftCategoryIds);
     setSelectedBrandId(draftBrandId);
     setPriceFilter(draftPriceFilter);
-    setSortOrder(draftSortOrder);
-    setIsFilterOpen(false);
+    setSheet(null);
   }
 
   function resetFilterDraft() {
+    setDraftCategoryIds([]);
     setDraftBrandId(null);
     setDraftPriceFilter("all");
-    setDraftSortOrder("featured");
   }
 
   function resetFilters() {
     setSelectedCategoryIds([]);
     setSelectedBrandId(null);
     setPriceFilter("all");
-    setSortOrder("featured");
-    setProductQuery("");
   }
 
   function loadMoreProducts() {
@@ -132,7 +155,7 @@ export default function CategoriesScreen() {
 
   return (
     <SafeAreaView edges={["left", "right", "bottom"]} className="flex-1 bg-background">
-      <ScreenHeader title="Browse products" subtitle="Search, filter, and compare Battlefront parts." />
+      <ScreenHeader title="Shop" />
       <KeyboardViewport>
         <FlashList
           ref={listRef}
@@ -146,9 +169,9 @@ export default function CategoriesScreen() {
           onEndReached={loadMoreProducts}
           onEndReachedThreshold={0.4}
           ListFooterComponent={isCatalogLoading && products.length > 0 ? <LoadingMoreFooter /> : hasLoadError && products.length > 0 ? <Pressable accessibilityRole="button" onPress={() => { void catalog.pager.next().catch(() => undefined); }} className="p-4"><Text className="text-primary-text text-center">Retry loading products</Text></Pressable> : null}
-          key={`category-products-${queryKey}-${layout.productColumns}`}
+          key={layout.productColumns}
           numColumns={layout.productColumns}
-          contentContainerStyle={{ paddingBottom: 32, paddingTop: 16, paddingHorizontal: 10, width: "100%", maxWidth: MAX_CONTENT_WIDTH, alignSelf: "center" }}
+          contentContainerStyle={{ paddingBottom: 72, paddingTop: 16, paddingHorizontal: 10, width: "100%", maxWidth: MAX_CONTENT_WIDTH, alignSelf: "center" }}
           ListHeaderComponentStyle={{ marginHorizontal: -10 }}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode={keyboardDismissMode}
@@ -159,9 +182,10 @@ export default function CategoriesScreen() {
                 <View className="min-h-12 flex-row items-center gap-2 rounded-lg border border-control-border bg-secondary px-3">
                   <Ionicons name="search-outline" size={16} color={colors.icon} />
                   <TextInput
+                    ref={searchRef}
                     value={productQuery}
                     onChangeText={setProductQuery}
-                    placeholder="Search products in this list"
+                    placeholder="Search products or brands"
                     placeholderTextColor={colors.muted}
                     autoCapitalize="none"
                     returnKeyType="search"
@@ -176,8 +200,12 @@ export default function CategoriesScreen() {
                 </View>
                 <Pressable accessibilityRole="button" onPress={() => router.push("/recommendations")} className="mt-3 min-h-12 flex-row flex-wrap items-center gap-2">
                   <Ionicons name="sparkles-outline" size={17} color={colors.foreground} />
-                  <Text className="text-foreground text-sm font-semibold">See product suggestions</Text>
+                  <Text className="text-foreground text-sm font-semibold">Product suggestions</Text>
                   <Ionicons name="arrow-forward" size={15} color={colors.muted} />
+                </Pressable>
+                <Pressable accessibilityRole="button" onPress={() => router.push("/compare")} className="min-h-12 flex-row items-center gap-2">
+                  <Ionicons name="git-compare-outline" size={18} color={colors.foreground} />
+                  <Text className="text-foreground text-sm font-semibold">Compare products</Text>
                 </Pressable>
               </View>
               {categories.length > 0 && (
@@ -187,34 +215,36 @@ export default function CategoriesScreen() {
                       key={category.id}
                       label={category.name}
                       selected={selectedCategoryIds.includes(category.id)}
-                      onPress={() => setSelectedCategoryIds((current) => current.includes(category.id) ? current.filter((id) => id !== category.id) : [...current, category.id])}
+                      onPress={() => setSelectedCategoryIds((current) => toggleCategory(current, category.id))}
                     />
                   ))}
                 </ScrollView>
               )}
               <View className="self-center w-full px-4 pt-4" style={{ maxWidth: MAX_CONTENT_WIDTH }}>
-                <View className="flex-row items-center justify-between gap-3">
-                  <View className="flex-1">
-                    <Text className="text-foreground text-base font-bold" numberOfLines={1}>
-                      {selectedCategories.length > 0 ? selectedCategories.map((category) => category.name).join(", ") : "All products"}
-                    </Text>
+                <View className="flex-row flex-wrap items-center justify-between gap-2">
+                  <Text accessibilityRole="header" className="text-foreground text-base font-bold">
+                    {snapshot.total === null || debouncedQuery !== productQuery
+                      ? "Products"
+                      : `${snapshot.total} ${snapshot.total === 1 ? "product" : "products"}`}
+                  </Text>
+                  <View className="flex-row flex-wrap gap-2">
+                    <FilterButton label={hasActiveFilters ? `Filter (${activeFilterCount})` : "Filter"} active={hasActiveFilters} onPress={openFilterSheet} />
+                    <FilterButton label="Sort" active={sortOrder !== "featured"} onPress={() => setSheet("sort")} />
                   </View>
-                  <FilterButton
-                    label={activeFilterCount > 0 ? `Filter (${activeFilterCount})` : "Filter and sort"}
-                    active={hasActiveFilters}
-                    onPress={openFilterSheet}
-                  />
                 </View>
-                {(selectedBrandId || priceFilter !== "all" || sortOrder !== "featured") && (
+                {(hasActiveFilters || sortOrder !== "featured") && (
                   <View className="flex-row flex-wrap items-center gap-2 mt-3">
+                    {selectedCategories.map((category) => (
+                      <FilterChip key={category.id} label={category.name} onRemove={() => setSelectedCategoryIds((current) => current.filter((id) => id !== category.id))} />
+                    ))}
                     {selectedBrandId && (
                       <FilterChip label={brands.find((brand) => brand.id === selectedBrandId)?.name ?? selectedBrandId} onRemove={() => setSelectedBrandId(null)} />
                     )}
                     {priceFilter !== "all" && <FilterChip label={getPriceFilterLabel(priceFilter)} onRemove={() => setPriceFilter("all")} />}
                     {sortOrder !== "featured" && <FilterChip label={sortOrder === "price-low" ? "Price: low to high" : "Price: high to low"} onRemove={() => setSortOrder("featured")} />}
-                    <Pressable accessibilityRole="button" onPress={resetFilters} className="min-h-12 justify-center px-1">
-                      <Text className="text-primary-text text-xs font-semibold">Clear all</Text>
-                    </Pressable>
+                    {hasActiveFilters && <Pressable accessibilityRole="button" onPress={resetFilters} className="min-h-12 justify-center px-1">
+                      <Text className="text-primary-text text-xs font-semibold">Clear filters</Text>
+                    </Pressable>}
                   </View>
                 )}
               </View>
@@ -258,24 +288,31 @@ export default function CategoriesScreen() {
 
       </KeyboardViewport>
       <Modal
-        visible={isFilterOpen}
-        animationType="slide"
+        visible={sheet !== null}
+        animationType={reducedMotion ? "none" : "slide"}
         transparent
-        onRequestClose={() => setIsFilterOpen(false)}
+        onRequestClose={() => setSheet(null)}
       >
         <View className="flex-1 justify-end bg-black/50">
           <View className="max-h-[88%] w-full self-center rounded-t-3xl border-t border-border bg-background px-4 pt-4 pb-8" style={{ maxWidth: 680 }}>
             <View className="flex-row items-center justify-between">
-              <Text className="text-foreground text-lg font-bold">Filter and sort</Text>
-              <Pressable accessibilityRole="button" accessibilityLabel="Cancel filters" onPress={() => setIsFilterOpen(false)} className="w-12 h-12 items-center justify-center">
+              <Text accessibilityRole="header" className="text-foreground text-lg font-bold">{sheet === "sort" ? "Sort products" : "Filter products"}</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel={sheet === "sort" ? "Close sort options" : "Cancel filters"} onPress={() => setSheet(null)} className="w-12 h-12 items-center justify-center">
                 <Ionicons name="close" size={22} color={colors.foreground} />
               </Pressable>
             </View>
+            {sheet === "sort" ? (
+              <View className="gap-2 pt-2">
+                {sortChoices.map(([value, label]) => (
+                  <FilterButton key={value} label={label} active={sortOrder === value} onPress={() => { setSortOrder(value); setSheet(null); }} />
+                ))}
+              </View>
+            ) : <>
             <ScrollView className="mt-2" showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-              <FilterSection title="Sort by">
-                <FilterButton label="Featured" active={draftSortOrder === "featured"} onPress={() => setDraftSortOrder("featured")} />
-                <FilterButton label="Price: low" active={draftSortOrder === "price-low"} onPress={() => setDraftSortOrder("price-low")} />
-                <FilterButton label="Price: high" active={draftSortOrder === "price-high"} onPress={() => setDraftSortOrder("price-high")} />
+              <FilterSection title="Category">
+                {categories.map((category) => (
+                  <FilterButton key={category.id} label={category.name} active={draftCategoryIds.includes(category.id)} onPress={() => setDraftCategoryIds((current) => toggleCategory(current, category.id))} />
+                ))}
               </FilterSection>
               <FilterSection title="Price">
                 <FilterButton label="Any price" active={draftPriceFilter === "all"} onPress={() => setDraftPriceFilter("all")} />
@@ -310,11 +347,16 @@ export default function CategoriesScreen() {
                 <Text className="text-primary-foreground text-sm font-bold">Apply filters</Text>
               </Pressable>
             </View>
+            </>}
           </View>
         </View>
       </Modal>
     </SafeAreaView>
   );
+}
+
+function toggleCategory(categories: string[], category: string): string[] {
+  return categories.includes(category) ? categories.filter((id) => id !== category) : [...categories, category];
 }
 
 function FilterButton({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {

@@ -14,12 +14,14 @@ import { passwordResetUrl } from "@/lib/api";
 type MockSignInSheetProps = {
   visible: boolean;
   onClose: () => void;
+  onAuthenticated?: () => void;
   message?: string;
 };
 
 export function MockSignInSheet({
   visible,
   onClose,
+  onAuthenticated,
   message = "Sign in with your Battlefront customer account.",
 }: MockSignInSheetProps) {
   const router = useRouter();
@@ -100,8 +102,11 @@ export function MockSignInSheet({
       dismissLoginFailureToast();
       setPassword("");
       setPasswordConfirmation("");
-      onClose();
-      router.replace("/");
+      if (onAuthenticated) onAuthenticated();
+      else {
+        onClose();
+        router.replace("/");
+      }
       showToast(createdAccount ? "Account created successfully." : "Logged in successfully.");
     } catch (error) {
       if (createdAccount || !(error instanceof Error) || !("status" in error) || error.status !== 401) {
@@ -133,19 +138,20 @@ export function MockSignInSheet({
         </Animated.View>}
         <FormScrollView
           className="bg-background rounded-t-3xl border-t border-border"
-          style={{ maxHeight: "90%", flexShrink: 1 }}
+          accessibilityViewIsModal
+          style={{ maxHeight: "90%", flexShrink: 1, width: "100%", maxWidth: 560, alignSelf: "center" }}
           contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 32 }}
         >
           <View className="flex-row items-start justify-between gap-3">
             <View className="flex-1">
-              <Text className="text-foreground text-xl font-bold">{verification ? "Verify email" : isRegistering ? "Create account" : "Sign in"}</Text>
+              <Text accessibilityRole="header" className="text-foreground text-xl font-bold">{verification ? "Verify email" : isRegistering ? "Create account" : "Sign in"}</Text>
               <Text className="text-muted-foreground text-xs mt-1">{verification ? `Enter the code sent to ${verification.masked_email}.` : isRegistering ? "Create your Battlefront customer account." : message}</Text>
             </View>
             <Pressable accessibilityRole="button" accessibilityLabel="Close account form" disabled={isSubmitting} onPress={closeSheet} className="w-12 h-12 items-center justify-center">
               <Ionicons name="close" size={22} color={colors.foreground} />
             </Pressable>
           </View>
-          {isRegistering && <TextInput accessibilityLabel="Customer name" value={name} onChangeText={setName} placeholder="Full name" editable={!isSubmitting} autoComplete="name" returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => emailInput.current?.focus()} className="bg-secondary border border-border rounded-lg px-3 h-12 text-foreground text-sm mt-6" />}
+          {isRegistering && <TextInput accessibilityLabel="Customer name" value={name} onChangeText={setName} placeholder="Full name" editable={!isSubmitting} autoComplete="name" returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => emailInput.current?.focus()} className="bg-secondary border border-control-border rounded-lg px-3 min-h-12 text-foreground text-sm mt-6" />}
           <View style={verification ? { display: "none" } : undefined}>
           <TextInput
             ref={emailInput}
@@ -162,7 +168,7 @@ export function MockSignInSheet({
             returnKeyType="next"
             submitBehavior="submit"
             onSubmitEditing={() => passwordInput.current?.focus()}
-            className="bg-secondary border border-border rounded-lg px-3 h-12 text-foreground text-sm mt-6"
+            className="bg-secondary border border-control-border rounded-lg px-3 min-h-12 text-foreground text-sm mt-6"
           />
           <TextInput
             ref={passwordInput}
@@ -179,16 +185,16 @@ export function MockSignInSheet({
             returnKeyType={isRegistering ? "next" : "go"}
             submitBehavior={isRegistering ? "submit" : "blurAndSubmit"}
             onSubmitEditing={() => { if (isRegistering) confirmationInput.current?.focus(); else void handleSignIn(); }}
-            className="bg-secondary border border-border rounded-lg px-3 h-12 text-foreground text-sm mt-3"
+            className="bg-secondary border border-control-border rounded-lg px-3 min-h-12 text-foreground text-sm mt-3"
           />
           {!isRegistering ? <Pressable accessibilityRole="button" disabled={isSubmitting} onPress={() => {
             if (!email.trim()) { setError("Enter your email address first."); return; }
             void (async () => { try { await Linking.openURL(passwordResetUrl(email)); } catch { setError("Could not open password recovery. Please try again."); } })();
-          }} className="self-end py-2"><Text className="text-primary-text text-xs font-semibold">Forgot password?</Text></Pressable> : null}
-          {isRegistering && <TextInput ref={confirmationInput} accessibilityLabel="Confirm password" autoComplete="new-password" returnKeyType="go" onSubmitEditing={() => void handleSignIn()} value={passwordConfirmation} onChangeText={setPasswordConfirmation} placeholder="Confirm password" secureTextEntry autoCapitalize="none" editable={!isSubmitting} className="bg-secondary border border-border rounded-lg px-3 h-12 text-foreground text-sm mt-3" />}
+          }} className="self-end min-h-12 justify-center px-2"><Text className="text-primary-text text-xs font-semibold">Forgot password?</Text></Pressable> : null}
+          {isRegistering && <TextInput ref={confirmationInput} accessibilityLabel="Confirm password" autoComplete="new-password" returnKeyType="go" onSubmitEditing={() => void handleSignIn()} value={passwordConfirmation} onChangeText={setPasswordConfirmation} placeholder="Confirm password" secureTextEntry autoCapitalize="none" editable={!isSubmitting} className="bg-secondary border border-control-border rounded-lg px-3 min-h-12 text-foreground text-sm mt-3" />}
           </View>
           {verification && <View className="mt-5">
-            <TextInput accessibilityLabel="Email verification code" value={code} onChangeText={(value) => setCode(value.replace(/\D/g, "").slice(0, 6))} keyboardType="number-pad" autoComplete="one-time-code" maxLength={6} editable={!isSubmitting} placeholder="Six-digit code" className="bg-secondary border border-border rounded-lg px-3 h-12 text-foreground" />
+            <TextInput accessibilityLabel="Email verification code" value={code} onChangeText={(value) => setCode(value.replace(/\D/g, "").slice(0, 6))} keyboardType="number-pad" autoComplete="one-time-code" maxLength={6} editable={!isSubmitting} placeholder="Six-digit code" className="bg-secondary border border-control-border rounded-lg px-3 min-h-12 text-foreground" />
             <Text className="mt-2 text-muted-foreground text-xs">{verification.delivery_status === "failed" ? "Email delivery failed. Request another code when available." : "Codes expire after five minutes. Verification does not sign you in."}</Text>
             <Pressable disabled={isSubmitting || clock < resendUntil} onPress={() => {
               setIsSubmitting(true); setError("");
@@ -196,8 +202,8 @@ export function MockSignInSheet({
                 setError(reason instanceof Error ? reason.message : "Could not resend email.");
                 if (reason?.retryAfter) setResendUntil(Date.now() + reason.retryAfter * 1000);
               }).finally(() => setIsSubmitting(false));
-            }} className="py-3"><Text className="text-primary-text">{clock < resendUntil ? `Resend in ${Math.ceil((resendUntil - clock) / 1000)}s` : "Resend code"}</Text></Pressable>
-            <Pressable disabled={isSubmitting} onPress={() => { clearVerification(); setIsRegistering(false); setCode(""); setError(""); }} className="py-2"><Text className="text-primary-text">Return to sign in</Text></Pressable>
+            }} className="min-h-12 justify-center"><Text className="text-primary-text">{clock < resendUntil ? `Resend in ${Math.ceil((resendUntil - clock) / 1000)}s` : "Resend code"}</Text></Pressable>
+            <Pressable disabled={isSubmitting} onPress={() => { clearVerification(); setIsRegistering(false); setCode(""); setError(""); }} className="min-h-12 justify-center"><Text className="text-primary-text">Return to sign in</Text></Pressable>
           </View>}
           {error.length > 0 && <Text accessibilityRole="alert" className="text-danger text-xs mt-3">{error}</Text>}
           <Pressable accessibilityLabel={verification ? "Verify email" : isRegistering ? "Create account" : "Sign in"} disabled={isSubmitting} onPress={() => void handleSignIn()} className="bg-primary rounded-lg items-center py-3.5 mt-5">
