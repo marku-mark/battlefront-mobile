@@ -2,12 +2,12 @@ import { FormScrollView, KeyboardViewport } from "@/components/layout/KeyboardVi
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Linking, Modal, Pressable, Text, TextInput, View, type TextInputInstance } from "react-native";
+import { AccessibilityInfo, Linking, Pressable, Text, TextInput, View, type TextInputInstance } from "react-native";
 import Animated, { SlideInDown, SlideOutUp } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useCartActions } from "@/hooks/useCart";
 import { useSession } from "@/hooks/useSession";
-import { useTheme } from "@/theme/ThemeProvider";
+import { ThemedModal, useTheme } from "@/theme/ThemeProvider";
 import { useToast } from "@/hooks/useToast";
 import { passwordResetUrl } from "@/lib/api";
 
@@ -122,7 +122,7 @@ export function MockSignInSheet({
   }
 
   return (
-    <Modal visible={visible} animationType={reducedMotion ? "none" : "slide"} transparent onRequestClose={closeSheet}>
+    <ThemedModal visible={visible} animationType={reducedMotion ? "none" : "slide"} transparent onRequestClose={closeSheet}>
       <KeyboardViewport style={{ justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.5)" }}>
         {loginFailureToast && <Animated.View entering={reducedMotion ? undefined : SlideInDown.duration(220)} exiting={reducedMotion ? undefined : SlideOutUp.duration(180)} className="absolute left-4 right-4 z-50" style={{ top: insets.top + 8, elevation: 30 }}>
           <Pressable
@@ -217,6 +217,6 @@ export function MockSignInSheet({
           </Pressable>
         </FormScrollView>
       </KeyboardViewport>
-    </Modal>
+    </ThemedModal>
   );
 }

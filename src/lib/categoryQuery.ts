@@ -1,5 +1,10 @@
 export type CategoryQuery = { categoryIds: string[]; brand: string | null; query: string; price: "all" | "under-5k" | "under-15k" | "over-15k"; sort: "featured" | "price-low" | "price-high" };
 
+export function categoryResultsHeading({ categoryIds, brand, query, price }: Omit<CategoryQuery, "sort">, total: number | null): string {
+  if (total === null || (!categoryIds.length && !brand && !query.trim() && price === "all")) return "Products";
+  return total + (total === 1 ? " product" : " products");
+}
+
 export function categoryQueryString(filters: CategoryQuery): string {
   const params = new URLSearchParams();
   [...new Set(filters.categoryIds)].sort().forEach((id, index) => params.set("category_ids[" + index + "]", id));

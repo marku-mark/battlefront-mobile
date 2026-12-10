@@ -21,7 +21,7 @@ export function useKeyboardViewport(active: boolean) {
 
   useEffect(() => {
     if (!active) { setFrame(undefined); return; }
-    setFrame(Keyboard.metrics() ?? undefined);
+    setFrame(Keyboard.metrics?.() ?? undefined);
     measure();
     const update = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillChangeFrame" : "keyboardDidShow", ({ endCoordinates }) => {
       setFrame(endCoordinates.height > 0 ? endCoordinates : undefined);

@@ -7,7 +7,6 @@ import {
   Alert,
   FlatList,
   Keyboard,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -21,7 +20,7 @@ import { useChat } from "@/hooks/useChat";
 import { chatMessagesForDisplay, type ChatMessage } from "@/lib/chatState";
 import { useRouter } from "expo-router";
 
-import { useTheme } from "@/theme/ThemeProvider";
+import { ThemedModal, useTheme } from "@/theme/ThemeProvider";
 import { chatQuestions } from "@/lib/chatQuestions";
 import { chatSectionActions, resolveChatAction, type ChatAction } from "@/lib/chatActions";
 import { activeChatChoiceToken } from "@/lib/chatApi";
@@ -136,7 +135,7 @@ export function Chatbot() {
     </Pressable>;
   }
   return (
-    <Modal
+    <ThemedModal
       visible={visible}
       animationType={reducedMotion ? "none" : "slide"}
       transparent
@@ -340,7 +339,7 @@ export function Chatbot() {
         </View>
         </View>
       </View>
-    </Modal>
+    </ThemedModal>
   );
 }
 

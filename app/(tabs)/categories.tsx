@@ -1,3 +1,5 @@
+import { MockSignInSheet } from "@/components/account/MockSignInSheet";
+import { useDirectPurchase } from "@/hooks/useDirectPurchase";
 import { ScreenNotice } from "@/components/layout/ScreenNotice";
 import { KeyboardViewport, keyboardDismissMode } from "@/components/layout/KeyboardViewport";
 import { useActiveFocusEffect, useScreenActive } from "@/hooks/useActiveScreen";
@@ -5,12 +7,13 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Modal, Pressable, ScrollView, Text, TextInput, type TextInputInstance, View, useWindowDimensions } from "react-native";
+import { Keyboard, Modal, Pressable, ScrollView, Text, TextInput, type TextInputInstance, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { CategoryIcon } from "@/components/sections/CategoryIcon";
 import { ProductCard } from "@/components/sections/ProductCard";
 import { ScreenHeader } from "@/components/layout/ScreenHeader";
 import { getBrands, getCategories, getCategoryCatalog } from "@/lib/api";
-import { categoryQueryString } from "@/lib/categoryQuery";
+import { categoryQueryString, categoryResultsHeading } from "@/lib/categoryQuery";
 import type { Brand, Category, Product } from "@/lib/data";
 import { useTheme } from "@/theme/ThemeProvider";
 import { LoadingMoreFooter } from "@/components/layout/LoadingMoreFooter";
@@ -29,16 +32,18 @@ const sortChoices: [SortOrder, string][] = [
 export default function ShopScreen() {
   const router = useRouter();
   const isScreenActive = useScreenActive();
+  const { buyNow, buyingProductId, signInProps } = useDirectPurchase();
   const openProduct = useCallback((product: Product) => router.push({ pathname: "/product/[id]", params: { id: product.id } }), [router]);
   const { width, fontScale } = useWindowDimensions();
   const responsiveLayout = getResponsiveLayout(width, fontScale);
   const layout = { ...responsiveLayout, productColumns: width < 350 ? 1 : responsiveLayout.productColumns };
   const { colors, reducedMotion } = useTheme();
-  const { categoryId, brandId, query, focusSearch } = useLocalSearchParams<{ categoryId?: string; brandId?: string; query?: string; focusSearch?: string }>();
+  const { categoryId, brandId, query, focusSearch, browseAll } = useLocalSearchParams<{ categoryId?: string; brandId?: string; query?: string; focusSearch?: string; browseAll?: string }>();
   const [categories, setCategories] = useState<Category[]>([]);
   const [brands, setBrands] = useState<Brand[]>([]);
   const listRef = useRef<FlashListRef<Product>>(null);
   const searchRef = useRef<TextInputInstance>(null);
+  const handledBrowseAll = useRef<string | undefined>(undefined);
   const handledSearchFocus = useRef<string | undefined>(undefined);
   const [productQuery, setProductQuery] = useState(query ?? "");
   const [debouncedQuery, setDebouncedQuery] = useState(query ?? "");
@@ -50,11 +55,13 @@ export default function ShopScreen() {
   const [draftCategoryIds, setDraftCategoryIds] = useState<string[]>([]);
   const [draftBrandId, setDraftBrandId] = useState<string | null>(brandId ?? null);
   const [draftPriceFilter, setDraftPriceFilter] = useState<PriceFilter>("all");
+  const [showShoppingTools, setShowShoppingTools] = useState(false);
   const [sheet, setSheet] = useState<"filter" | "sort" | null>(null);
   const [metadataError, setMetadataError] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const queryKey = categoryQueryString({ categoryIds: selectedCategoryIds, brand: selectedBrandId, query: debouncedQuery, price: priceFilter, sort: sortOrder });
+  const filters = { categoryIds: selectedCategoryIds, brand: selectedBrandId, query: productQuery, price: priceFilter };
+  const queryKey = categoryQueryString({ ...filters, query: debouncedQuery, sort: sortOrder });
   const catalog = useMemo(() => getCategoryCatalog(queryKey), [queryKey]);
   const restoreOffset = useMemo(() => catalog.scrollOffset, [catalog, layout.productColumns]);
   const [observed, setObserved] = useState({ catalog, snapshot: catalog.pager.snapshot() });
@@ -63,13 +70,24 @@ export default function ShopScreen() {
   const isCatalogLoading = snapshot.loading;
   const hasLoadError = Boolean(snapshot.error);
   const isLoading = !products.length && !snapshot.complete && !snapshot.error;
-  const visibleProducts = products;
+  const resultsHeading = categoryResultsHeading(filters, productQuery.trim() === debouncedQuery.trim() ? snapshot.total : null);
 
   useEffect(() => {
     setSelectedCategoryIds(categoryId ? [categoryId] : []);
     setSelectedBrandId(brandId ?? null);
     if (typeof query === "string") setProductQuery(query);
   }, [brandId, categoryId, query, focusSearch]);
+
+  useEffect(() => {
+    if (!browseAll || handledBrowseAll.current === browseAll) return;
+    handledBrowseAll.current = browseAll;
+    setSelectedCategoryIds([]);
+    setSelectedBrandId(null);
+    setPriceFilter("all");
+    setSortOrder("featured");
+    setProductQuery("");
+    setDebouncedQuery("");
+  }, [browseAll]);
 
   useLayoutEffect(() => {
     listRef.current?.scrollToOffset({ offset: restoreOffset, animated: false });
@@ -115,9 +133,9 @@ export default function ShopScreen() {
   const cardWidth = getGridCardWidth(width, layout.productColumns);
   const renderProduct = useCallback(({ item }: { item: Product }) => (
     <View style={{ flex: 1, paddingHorizontal: 6, paddingBottom: 12 }}>
-      <ProductCard product={item} width={cardWidth} onPress={openProduct} />
+      <ProductCard product={item} width={cardWidth} stretch onPress={openProduct} onBuyNow={buyNow} buyingProductId={buyingProductId} />
     </View>
-  ), [cardWidth, openProduct]);
+  ), [buyNow, buyingProductId, cardWidth, openProduct]);
   const activeFilterCount = selectedCategoryIds.length + Number(Boolean(selectedBrandId)) + Number(priceFilter !== "all");
   const hasActiveFilters = activeFilterCount > 0;
 
@@ -155,14 +173,46 @@ export default function ShopScreen() {
 
   return (
     <SafeAreaView edges={["left", "right", "bottom"]} className="flex-1 bg-background">
-      <ScreenHeader title="Shop" />
+      <ScreenHeader
+        title="Shop"
+        right={
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showShoppingTools }}
+            onPress={() => { Keyboard.dismiss(); setShowShoppingTools((visible) => !visible); }}
+            className="min-h-12 max-w-full flex-row items-center gap-2 rounded-lg border border-control-border bg-secondary px-3"
+          >
+            <Ionicons accessible={false} name={showShoppingTools ? "chevron-up" : "ellipsis-horizontal"} size={20} color={colors.foreground} />
+            <Text className="shrink text-sm font-semibold text-foreground">Shopping tools</Text>
+          </Pressable>
+        }
+      />
+      {showShoppingTools && (
+        <View className="w-full self-center border-b border-border bg-card px-4 py-1" style={{ maxWidth: MAX_CONTENT_WIDTH }}>
+          {([
+            { route: "/compare", icon: "git-compare-outline", label: "Compare products" },
+            { route: "/recommendations", icon: "sparkles-outline", label: "Product suggestions" },
+          ] as const).map(({ route, icon, label }) => (
+            <Pressable
+              key={route}
+              accessibilityRole="button"
+              onPress={() => { setShowShoppingTools(false); router.push(route); }}
+              className="min-h-12 flex-row items-center gap-3"
+            >
+              <Ionicons accessible={false} name={icon} size={20} color={colors.foreground} />
+              <Text className="flex-1 text-sm font-semibold text-foreground">{label}</Text>
+              <Ionicons accessible={false} name="chevron-forward" size={20} color={colors.muted} />
+            </Pressable>
+          ))}
+        </View>
+      )}
       <KeyboardViewport>
         <FlashList
           ref={listRef}
           onLoad={() => { if (restoreOffset > 0) listRef.current?.scrollToOffset({ offset: restoreOffset, animated: false }); }}
           onScroll={(event) => { catalog.scrollOffset = event.nativeEvent.contentOffset.y; }}
           scrollEventThrottle={100}
-          data={isLoading ? [] : visibleProducts}
+          data={isLoading ? [] : products}
           refreshing={isRefreshing}
           onRefresh={refreshProducts}
           keyExtractor={(item) => item.id}
@@ -198,18 +248,9 @@ export default function ShopScreen() {
                     </Pressable>
                   )}
                 </View>
-                <Pressable accessibilityRole="button" onPress={() => router.push("/recommendations")} className="mt-3 min-h-12 flex-row flex-wrap items-center gap-2">
-                  <Ionicons name="sparkles-outline" size={17} color={colors.foreground} />
-                  <Text className="text-foreground text-sm font-semibold">Product suggestions</Text>
-                  <Ionicons name="arrow-forward" size={15} color={colors.muted} />
-                </Pressable>
-                <Pressable accessibilityRole="button" onPress={() => router.push("/compare")} className="min-h-12 flex-row items-center gap-2">
-                  <Ionicons name="git-compare-outline" size={18} color={colors.foreground} />
-                  <Text className="text-foreground text-sm font-semibold">Compare products</Text>
-                </Pressable>
               </View>
               {categories.length > 0 && (
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: layout.horizontalPadding, paddingTop: 14 }}>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, alignItems: "center", paddingHorizontal: layout.horizontalPadding, paddingTop: 14 }}>
                   {categories.map((category) => (
                     <CategoryChip
                       key={category.id}
@@ -223,13 +264,11 @@ export default function ShopScreen() {
               <View className="self-center w-full px-4 pt-4" style={{ maxWidth: MAX_CONTENT_WIDTH }}>
                 <View className="flex-row flex-wrap items-center justify-between gap-2">
                   <Text accessibilityRole="header" className="text-foreground text-base font-bold">
-                    {snapshot.total === null || debouncedQuery !== productQuery
-                      ? "Products"
-                      : `${snapshot.total} ${snapshot.total === 1 ? "product" : "products"}`}
+                    {resultsHeading}
                   </Text>
                   <View className="flex-row flex-wrap gap-2">
-                    <FilterButton label={hasActiveFilters ? `Filter (${activeFilterCount})` : "Filter"} active={hasActiveFilters} onPress={openFilterSheet} />
-                    <FilterButton label="Sort" active={sortOrder !== "featured"} onPress={() => setSheet("sort")} />
+                    <FilterButton icon="options-outline" label={hasActiveFilters ? `Filter (${activeFilterCount})` : "Filter"} active={hasActiveFilters} onPress={openFilterSheet} />
+                    <FilterButton icon="swap-vertical-outline" label="Sort" active={sortOrder !== "featured"} onPress={() => setSheet("sort")} />
                   </View>
                 </View>
                 {(hasActiveFilters || sortOrder !== "featured") && (
@@ -311,7 +350,7 @@ export default function ShopScreen() {
             <ScrollView className="mt-2" showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
               <FilterSection title="Category">
                 {categories.map((category) => (
-                  <FilterButton key={category.id} label={category.name} active={draftCategoryIds.includes(category.id)} onPress={() => setDraftCategoryIds((current) => toggleCategory(current, category.id))} />
+                  <FilterButton key={category.id} label={category.name} category={category.name} active={draftCategoryIds.includes(category.id)} onPress={() => setDraftCategoryIds((current) => toggleCategory(current, category.id))} />
                 ))}
               </FilterSection>
               <FilterSection title="Price">
@@ -351,6 +390,7 @@ export default function ShopScreen() {
           </View>
         </View>
       </Modal>
+      <MockSignInSheet {...signInProps} />
     </SafeAreaView>
   );
 }
@@ -359,11 +399,31 @@ function toggleCategory(categories: string[], category: string): string[] {
   return categories.includes(category) ? categories.filter((id) => id !== category) : [...categories, category];
 }
 
-function FilterButton({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
-  return <Pressable accessibilityRole="button" accessibilityState={{ selected: active }} onPress={onPress} className={`min-h-12 justify-center rounded-lg border px-3 ${active ? "border-primary bg-primary/10" : "border-border bg-secondary"}`} style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}><Text className={`text-xs font-semibold ${active ? "text-primary-text" : "text-muted-foreground"}`}>{label}</Text></Pressable>;
+function FilterButton({ label, active, onPress, icon, category }: {
+  label: string;
+  active: boolean;
+  onPress: () => void;
+  icon?: "options-outline" | "swap-vertical-outline";
+  category?: string;
+}) {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      onPress={onPress}
+      className={`min-h-12 flex-row items-center justify-center gap-2 rounded-lg border px-3 ${active ? "border-primary bg-primary/10" : "border-control-border bg-secondary"}`}
+      style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+    >
+      {category && <CategoryIcon category={category} size={20} color={active ? colors.primaryText : colors.foreground} />}
+      {icon && <Ionicons accessible={false} name={icon} size={20} color={active ? colors.primaryText : colors.foreground} />}
+      <Text className={`shrink text-sm font-semibold ${active ? "text-primary-text" : "text-foreground"}`}>{label}</Text>
+    </Pressable>
+  );
 }
 
 function FilterChip({ label, onRemove }: { label: string; onRemove: () => void }) {
+  const { colors } = useTheme();
   return (
     <Pressable
       accessibilityRole="button"
@@ -372,20 +432,22 @@ function FilterChip({ label, onRemove }: { label: string; onRemove: () => void }
       className="min-h-12 flex-row items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-2.5"
     >
       <Text numberOfLines={1} className="max-w-[180px] text-primary-text text-xs font-semibold">{label}</Text>
-      <Ionicons name="close" size={13} color="#ef1b1b" />
+      <Ionicons accessible={false} name="close" size={16} color={colors.primaryText} />
     </Pressable>
   );
 }
 
 function CategoryChip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
+  const { colors } = useTheme();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected }}
       onPress={onPress}
-      className={`min-h-12 justify-center rounded-full border px-3 ${selected ? "border-primary bg-primary/10" : "border-border bg-secondary"}`}
+      className={`min-h-12 flex-row items-center justify-center gap-2 rounded-lg border px-3 ${selected ? "border-primary bg-primary/10" : "border-border bg-secondary"}`}
     >
-      <Text className={`text-xs font-semibold ${selected ? "text-primary-text" : "text-muted-foreground"}`}>{label}</Text>
+      <CategoryIcon category={label} size={21} color={selected ? colors.primaryText : colors.foreground} />
+      <Text className={`text-xs font-semibold leading-4 ${selected ? "text-primary-text" : "text-muted-foreground"}`}>{label}</Text>
     </Pressable>
   );
 }

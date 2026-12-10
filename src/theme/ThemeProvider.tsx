@@ -2,7 +2,7 @@ import { useReducedMotion } from "@/hooks/useReducedMotion";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { vars } from "nativewind";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Alert, View } from "react-native";
+import { Alert, Modal, View, type ModalProps } from "react-native";
 import { useSession } from "@/hooks/useSession";
 
 type ThemeMode = "dark" | "light";
@@ -129,4 +129,16 @@ export function useTheme(): ThemeContextValue {
   const context = useContext(ThemeContext);
   if (!context) throw new Error("useTheme must be used inside ThemeProvider");
   return context;
+}
+
+export function ThemedModal({ children, ...props }: ModalProps) {
+  const { mode } = useTheme();
+
+  return (
+    <Modal {...props}>
+      <View style={vars(themes[mode])} className="flex-1">
+        {children}
+      </View>
+    </Modal>
+  );
 }

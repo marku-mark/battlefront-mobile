@@ -18,7 +18,7 @@ export function BuilderEntryCard({ onPress }: BuilderEntryCardProps) {
     >
       <View className="flex-row items-center gap-3">
         <View className="h-11 w-11 items-center justify-center rounded-lg bg-primary/10">
-          <Ionicons name="construct-outline" size={22} color={colors.primary} />
+          <Ionicons accessible={false} name="desktop-outline" size={24} color={colors.primaryText} />
         </View>
         <View className="flex-1">
           <Text className="text-foreground text-sm font-bold">Build your PC</Text>

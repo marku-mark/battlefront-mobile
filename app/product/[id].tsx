@@ -1,7 +1,7 @@
 import { ScreenHeader } from "@/components/layout/ScreenHeader";
 import { MockSignInSheet } from "@/components/account/MockSignInSheet";
-import { useToast } from "@/hooks/useToast";
-import { useActiveFocusEffect, useScreenActive } from "@/hooks/useActiveScreen";
+import { useDirectPurchase } from "@/hooks/useDirectPurchase";
+import { useActiveFocusEffect } from "@/hooks/useActiveScreen";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
@@ -9,7 +9,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ProductDetails } from "@/components/products/ProductDetails";
 import { useCart } from "@/hooks/useCart";
 import { addRecentlyViewedProduct } from "@/hooks/useRecentlyViewed";
-import { getProductById, getProductSnapshot, getLocalUserId, getSessionRevision, startDirectPurchase } from "@/lib/api";
+import { getProductById, getProductSnapshot } from "@/lib/api";
 import type { Product } from "@/lib/data";
 import { getProductStock } from "@/lib/productCatalog";
 import { recordProductDwell } from "@/lib/api";
@@ -24,44 +24,7 @@ export default function ProductRoute() {
   const [retryCount, setRetryCount] = useState(0);
   const [quantity, setQuantity] = useState(1);
   const dwellSeconds = useRef(0);
-  const pendingBuyNow = useRef<{ productId: string; quantity: number } | null>(null);
-  const startingBuyNow = useRef(false);
-  const currentProductId = useRef(id);
-  currentProductId.current = id;
-  const [buyNowSignInOpen, setBuyNowSignInOpen] = useState(false);
-  const [isBuyingNow, setIsBuyingNow] = useState(false);
-  const isScreenActive = useScreenActive();
-  const { showToast } = useToast();
-
-  async function openDirectCheckout(selection: { productId: string; quantity: number }) {
-    if (startingBuyNow.current || getLocalUserId() === "guest" || !isScreenActive() || selection.productId !== currentProductId.current) return;
-    const sessionRevision = getSessionRevision();
-    startingBuyNow.current = true;
-    setIsBuyingNow(true);
-    try {
-      const directPurchaseKey = await startDirectPurchase(selection.productId, selection.quantity);
-      if (sessionRevision === getSessionRevision() && isScreenActive() && selection.productId === currentProductId.current) {
-        router.push({ pathname: "/checkout", params: { directPurchaseKey } });
-      }
-    } catch (error) {
-      if (sessionRevision === getSessionRevision() && isScreenActive()) {
-        showToast(error instanceof Error ? error.message : "Could not start checkout.", "error");
-      }
-    } finally {
-      startingBuyNow.current = false;
-      setIsBuyingNow(false);
-    }
-  }
-
-  function buyNow(selectedProduct: Product, itemQuantity: number) {
-    const selection = { productId: selectedProduct.id, quantity: itemQuantity };
-    if (getLocalUserId() === "guest") {
-      pendingBuyNow.current = selection;
-      setBuyNowSignInOpen(true);
-      return;
-    }
-    return openDirectCheckout(selection);
-  }
+  const { buyNow, buyingProductId, signInProps } = useDirectPurchase(id);
 
   useEffect(() => setQuantity(1), [id]);
   useEffect(() => {
@@ -160,21 +123,11 @@ export default function ProductRoute() {
           if (await addItem(selectedProduct, itemQuantity, variant)) router.back();
         }}
         onBuyNow={buyNow}
-        isBuyingNow={isBuyingNow}
+        isBuyingNow={buyingProductId !== null}
         onCompare={(productId) => router.push({ pathname: "/compare", params: { productId } })}
         onClose={() => router.back()}
       />
-      <MockSignInSheet
-        visible={buyNowSignInOpen}
-        message="Sign in to continue with your selected product."
-        onClose={() => { pendingBuyNow.current = null; setBuyNowSignInOpen(false); }}
-        onAuthenticated={() => {
-          const selection = pendingBuyNow.current;
-          pendingBuyNow.current = null;
-          setBuyNowSignInOpen(false);
-          if (selection) void openDirectCheckout(selection);
-        }}
-      />
+      <MockSignInSheet {...signInProps} />
     </>
   );
 }

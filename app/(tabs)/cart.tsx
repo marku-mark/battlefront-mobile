@@ -117,33 +117,24 @@ export default function CartScreen() {
   if (items.length === 0 && !isUpdating) {
     return (
       <SafeAreaView edges={["left", "right", "bottom"]} className="flex-1 bg-background">
-        <ScreenHeader
-          title="Your Cart"
-          right={
-            <View className="flex-row items-center gap-1.5">
-              <Ionicons name="information-circle-outline" size={16} color="#94a3b8" />
-              <Text className="text-muted-foreground text-xs">Checkout</Text>
-            </View>
-          }
-        />
-
-        <View className="flex-1 items-center justify-center px-6">
-          <View className="w-20 h-20 rounded-full bg-secondary items-center justify-center border border-border">
-            <Ionicons name="cart-outline" size={38} color="#94a3b8" />
+        <ScreenHeader title="Your Cart" />
+        <ScrollView contentContainerClassName="grow items-center justify-center px-6 py-8">
+          <View className="h-20 w-20 items-center justify-center rounded-full border border-border bg-secondary">
+            <Ionicons accessible={false} name="cart-outline" size={36} color={colors.icon} />
           </View>
-          <Text className="text-foreground text-lg font-semibold mt-5">Your cart is empty</Text>
-          <Text className="text-muted-foreground text-sm text-center mt-2 max-w-[280px]">
-            {session.mode === "guest" ? "Sign in to add products and load your saved cart." : "Add parts, peripherals, and upgrades to see them here."}
+          <Text accessibilityRole="header" className="mt-5 text-lg font-semibold text-foreground">Your cart is empty</Text>
+          <Text className="mt-2 max-w-[280px] text-center text-sm text-muted-foreground">
+            {session.mode === "guest" ? "Sign in to view your saved cart and add products." : "Add parts, peripherals, and upgrades to see them here."}
           </Text>
-          {session.mode === "guest" && <Pressable onPress={() => setIsSignInOpen(true)} className="bg-primary rounded-lg px-5 py-3 mt-6"><Text className="text-primary-foreground font-semibold">Sign in</Text></Pressable>}
           <Pressable
-            onPress={() => router.replace("/")}
-            className="bg-primary rounded-lg px-5 py-3 mt-6"
+            accessibilityRole="button"
+            onPress={() => session.mode === "guest" ? setIsSignInOpen(true) : router.navigate({ pathname: "/categories", params: { browseAll: String(Date.now()) } })}
+            className="mt-6 min-h-12 justify-center rounded-lg bg-primary px-5 py-3"
             style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}
           >
-            <Text className="text-primary-foreground text-sm font-semibold">Browse products</Text>
+            <Text className="text-sm font-semibold text-primary-foreground">{session.mode === "guest" ? "Sign in" : "Browse products"}</Text>
           </Pressable>
-        </View>
+        </ScrollView>
         {signInSheet}
       </SafeAreaView>
     );
@@ -177,61 +168,52 @@ export default function CartScreen() {
           </Pressable>
           <Text className="text-muted-foreground text-xs">{selectedItems.length} selected</Text>
         </View>
-        <View className="mb-4 border-b border-border pb-3">
-          <Text className="text-foreground text-sm font-semibold">Choose what to buy now</Text>
-          <Text className="mt-1 text-muted-foreground text-xs">Unselected products stay in your cart. Battlefront checks prices and stock again at checkout.</Text>
-        </View>
-
         {items.map((item) => {
           const { product, quantity, variant, lineTotal, serverId, buildGroup } = item;
           const rowKey = cartItemKey(item);
           const savedToWishlist = isWishlisted(product.id);
           return (
-          <View key={rowKey} className="flex-row bg-card border border-border rounded-lg p-3 mb-3 ">
-            <Pressable accessibilityRole="checkbox" accessibilityLabel={`Select ${product.name} for checkout`} accessibilityState={{ checked: serverId ? selectedCartItemIds.includes(serverId) : false }} disabled={!serverId} onPress={() => serverId && toggleSelectedItem(serverId)} className="w-12 min-h-12 items-center justify-center mr-1">
-              <Ionicons name={serverId && selectedCartItemIds.includes(serverId) ? "checkbox" : "square-outline"} size={20} color={serverId && selectedCartItemIds.includes(serverId) ? colors.primaryText : colors.icon} />
-            </Pressable>
-            <Pressable
-              accessibilityLabel={`View details for ${product.name}`}
-              onPress={() => router.push({ pathname: "/product/[id]", params: { id: product.id } })}
-            >
-              <ProductImage source={getProductImageSource(product.image)} className={layout.isTablet ? "w-20 h-20 rounded-lg bg-secondary" : "w-14 h-14 rounded-lg bg-secondary"} />
-            </Pressable>
-            <View className="flex-1 ml-3">
+            <View key={rowKey} className="mb-3 rounded-lg border border-border bg-card p-3">
               <View className="flex-row items-start gap-2">
                 <Pressable
-                  accessibilityLabel={`View details for ${product.name}`}
-                  onPress={() => router.push({ pathname: "/product/[id]", params: { id: product.id } })}
-                  className="flex-1"
-                >
-                  <Text className="text-foreground text-sm font-semibold" numberOfLines={2}>{product.name}</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Remove ${product.name}`}
-                  disabled={isUpdating}
-                  onPress={() => void runAction(() => removeItem(rowKey, variant), () => {
-                    showToast(buildGroup ? "PC build removed from your cart" : "Item removed from your cart");
-                  })}
+                  accessibilityRole="checkbox"
+                  accessibilityLabel={`Select ${product.name} for checkout`}
+                  accessibilityState={{ checked: serverId ? selectedCartItemIds.includes(serverId) : false, disabled: !serverId }}
+                  disabled={!serverId}
+                  onPress={() => serverId && toggleSelectedItem(serverId)}
                   className="h-12 w-12 items-center justify-center"
                 >
-                  <Ionicons name="trash-outline" size={17} color={colors.icon} />
+                  <Ionicons accessible={false} name={serverId && selectedCartItemIds.includes(serverId) ? "checkbox" : "square-outline"} size={20} color={serverId && selectedCartItemIds.includes(serverId) ? colors.primaryText : colors.icon} />
                 </Pressable>
+                <View className="flex-1 flex-row items-start gap-3">
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`View details for ${product.name}`}
+                    onPress={() => router.push({ pathname: "/product/[id]", params: { id: product.id } })}
+                    className="min-h-12 min-w-12"
+                  >
+                    <ProductImage source={getProductImageSource(product.image)} className={layout.isTablet ? "w-20 h-20 rounded-lg bg-secondary" : "w-14 h-14 rounded-lg bg-secondary"} />
+                  </Pressable>
+                  <View className="flex-1">
+                    <Text className="text-base font-semibold text-foreground">{product.name}</Text>
+                    {buildGroup && <Text className="text-primary-text text-xs mt-1">PC build · {buildGroup.name}. Removing a part removes this complete build.</Text>}
+                    {variant && <Text className="text-muted-foreground text-xs mt-1">Option: {variant}</Text>}
+                    <Text className="text-primary-text text-sm font-bold mt-2">{formatPrice(product.price)} each</Text>
+                    {product.availability !== "available" && <Text className="text-danger text-xs mt-1">{product.availability === "insufficient_stock" ? `Only ${product.stockQuantity ?? 0} available; reduce quantity.` : "Currently unavailable"}</Text>}
+                  </View>
+                </View>
               </View>
-              {buildGroup && <Text className="text-primary-text text-xs mt-1">PC build · {buildGroup.name}. Removing a part removes this complete build.</Text>}
-              {variant && <Text className="text-muted-foreground text-xs mt-1">Option: {variant}</Text>}
-              <Text className="text-primary-text text-sm font-bold mt-2">{formatPrice(product.price)}</Text>
-              {product.availability !== "available" && <Text className="text-danger text-xs mt-1">{product.availability === "insufficient_stock" ? `Only ${product.stockQuantity ?? 0} available; reduce quantity.` : "Currently unavailable"}</Text>}
-              <View className="flex-row flex-wrap items-center justify-between gap-2 mt-2">
+              <View className="mt-3 flex-row flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
                 <View className="flex-row items-center border border-border rounded-lg overflow-hidden bg-secondary">
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={`Decrease ${product.name} quantity`}
+                    accessibilityState={{ disabled: isUpdating || Boolean(buildGroup) }}
                     disabled={isUpdating || Boolean(buildGroup)}
                     onPress={() => !buildGroup && void runAction(() => updateQuantity(rowKey, quantity - 1, variant))}
                     className="w-12 h-12 items-center justify-center"
                   >
-                    <Ionicons name="remove" size={16} color={colors.foreground} />
+                    <Ionicons accessible={false} name="remove" size={20} color={colors.foreground} />
                   </Pressable>
                   <Text className="text-foreground text-xs font-bold min-w-[34px] text-center">{quantity}</Text>
                   <Pressable
@@ -243,36 +225,49 @@ export default function CartScreen() {
                     className="w-12 h-12 items-center justify-center"
                     style={({ pressed }) => ({ opacity: isUpdating || product.availability !== "available" || quantity >= (product.stockQuantity ?? 0) ? 0.4 : pressed ? 0.7 : 1 })}
                   >
-                    <Ionicons name="add" size={16} color={colors.foreground} />
+                    <Ionicons accessible={false} name="add" size={20} color={colors.foreground} />
                   </Pressable>
                 </View>
-                <Text className="text-foreground text-sm font-semibold">{formatPrice(lineTotal)}</Text>
+                <Text className="text-base font-semibold text-foreground">{formatPrice(lineTotal)}</Text>
               </View>
-              <View className="mt-2 flex-row justify-end">
+              <View className="mt-1 flex-row flex-wrap items-center justify-between gap-x-2">
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={savedToWishlist ? `${product.name} saved to wishlist` : `Save ${product.name} for later`}
-                  accessibilityState={{ disabled: isUpdating || Boolean(buildGroup) || savedToWishlist }}
-                  disabled={isUpdating || Boolean(buildGroup) || savedToWishlist}
+                  accessibilityLabel={savedToWishlist ? `Remove ${product.name} from wishlist` : `Save ${product.name} for later`}
+                  accessibilityState={{ disabled: isUpdating || Boolean(buildGroup), selected: savedToWishlist }}
+                  disabled={isUpdating || Boolean(buildGroup)}
                   onPress={() => {
-                    if (!buildGroup && !isWishlisted(product.id)) toggleWishlist(product.id);
+                    if (!buildGroup) toggleWishlist(product.id);
                   }}
-                  className="min-h-12 flex-row items-center gap-1.5 px-1"
+                  className="min-h-12 max-w-full flex-row items-center gap-2 px-1"
                 >
-                  <Ionicons name={savedToWishlist ? "heart" : "heart-outline"} size={16} color={colors.primaryText} />
-                  <Text className="text-primary-text text-xs font-semibold">{savedToWishlist ? "Saved to wishlist" : "Save for later"}</Text>
+                  <Ionicons name={savedToWishlist ? "heart" : "heart-outline"} size={20} accessible={false} color={colors.primaryText} />
+                  <Text className="shrink text-primary-text text-sm font-semibold">{savedToWishlist ? "Remove from wishlist" : "Save for later"}</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={buildGroup ? `Remove PC build ${buildGroup.name}` : `Remove ${product.name}`}
+                  accessibilityState={{ disabled: isUpdating }}
+                  disabled={isUpdating}
+                  onPress={() => void runAction(() => removeItem(rowKey, variant), () => {
+                    showToast(buildGroup ? "PC build removed from your cart" : "Item removed from your cart");
+                  })}
+                  className="min-h-12 flex-row items-center gap-2 px-1"
+                >
+                  <Ionicons accessible={false} name="trash-outline" size={20} color={colors.icon} />
+                  <Text className="text-sm font-semibold text-foreground">{buildGroup ? "Remove build" : "Remove"}</Text>
                 </Pressable>
               </View>
             </View>
-          </View>
-        ); })}
+          );
+        })}
 
         {selectedConflict && <Text accessibilityRole="alert" className="mt-4 text-danger text-sm">Resolve stock issues or deselect unavailable items before checkout.</Text>}
       </ScrollView>
       <PurchaseFooter>
         <View className="flex-row flex-wrap items-center justify-between gap-x-3">
-          <Text className="text-muted-foreground text-sm">Subtotal for {selectedUnits} selected {selectedUnits === 1 ? "unit" : "units"}</Text>
-          <Text className="text-foreground text-lg font-bold">{formatPrice(selectedSubtotal)}</Text>
+          <Text className="text-muted-foreground text-sm">{selectedUnits} {selectedUnits === 1 ? "unit" : "units"} selected</Text>
+          <Text className="text-foreground text-lg font-bold">Subtotal {formatPrice(selectedSubtotal)}</Text>
         </View>
         <Pressable
           accessibilityRole="button"

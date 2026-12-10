@@ -1,8 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { categoryQueryString, createCategoryCachePool } from '../src/lib/categoryQuery.ts';
+import { categoryQueryString, createCategoryCachePool, categoryResultsHeading } from '../src/lib/categoryQuery.ts';
 import { createProgressiveCatalog } from '../src/lib/catalogCache.ts';
 const base = {categoryIds: [], brand: null, query: '', price: 'all', sort: 'featured'};
+test('Shop shows a product count only for an applied filter or search with a known total', () => {
+  assert.equal(categoryResultsHeading(base, 248), 'Products');
+  assert.equal(categoryResultsHeading({ ...base, query: '   ', sort: 'price-low' }, 248), 'Products');
+  assert.equal(categoryResultsHeading({ ...base, categoryIds: ['1'] }, 1), '1 product');
+  assert.equal(categoryResultsHeading({ ...base, brand: 'AMD' }, 4), '4 products');
+  assert.equal(categoryResultsHeading({ ...base, price: 'under-5k' }, 0), '0 products');
+  assert.equal(categoryResultsHeading({ ...base, query: '  GPU  ' }, 7), '7 products');
+  assert.equal(categoryResultsHeading({ ...base, query: 'GPU' }, null), 'Products');
+});
 test('category keys are canonical and preserve encoded search and price boundaries', () => {
   assert.equal(categoryQueryString({...base,categoryIds:['2','1','2']}), categoryQueryString({...base,categoryIds:['1','2']}));
   const params = new URLSearchParams(categoryQueryString({...base,query:'  GPU & RAM  ',brand:'A&B',price:'under-5k',sort:'price-low'}));
